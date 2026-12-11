@@ -30,7 +30,6 @@ export function LoginForm({ demo }: { demo: string[][] }) {
           {pending ? "Memproses…" : "Masuk"}
         </button>
       </form>
-      <p className="mt-4 text-sm text-slate-600">Ada kendala atau pertanyaan? Hubungi <b>Admin GA</b>.</p>
       <div className="mt-6 border-t border-slate-200/80 pt-4">
         <h3 className="text-sm font-bold text-slate-800">Akun demo <span className="font-normal text-slate-500">· password <code className="rounded bg-white/70 px-1">demo123</code></span></h3>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
