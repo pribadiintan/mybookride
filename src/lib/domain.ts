@@ -146,7 +146,7 @@ export async function availabilityForSlot(start: Date, end: Date, settings: AppS
   const sh = jktHour(start), eh = jktHour(end) + (end.getMinutes() > 0 ? 1 : 0);
   const sameDay = jktDate(start) === jktDate(end);
   const freeDrivers = drivers
-    .filter((d) => !busyD.has(d.id) && !onLeave.has(d.id) && worksOn(d, start))
+    .filter((d) => !busyD.has(d.id) && !onLeave.has(d.id) && worksOn(d, start) && worksOn(d, end))
     .map((d) => {
       const [a, b] = SHIFT_HOURS[d.shift] || [6, 20];
       return { ...d, inShift: sameDay ? sh >= a && eh <= b : d.shift === "penuh" };

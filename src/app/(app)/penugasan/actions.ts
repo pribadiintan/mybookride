@@ -51,7 +51,7 @@ export async function assignBooking(fd: FormData) {
   const start = new Date(Math.min(...everyone.map((x) => +x.startAt))), end = new Date(Math.max(...everyone.map((x) => +x.endAt)));
   const a = await availabilityForSlot(start, end, settings, tripMembersNow.map((x) => x.id));
   if (!a.freeVehicles.some((v) => v.id === vehicleId)) fail("Kendaraan sudah terpakai, sedang perawatan, atau dokumennya kedaluwarsa di jam tersebut.");
-  if (driverId && !a.freeDrivers.some((d) => d.id === driverId)) fail("Driver tidak tersedia di jam tersebut.");
+  if (driverId && !a.freeDrivers.some((d) => d.id === driverId && d.inShift)) fail("Driver tidak tersedia di jam tersebut (cuti, libur, di luar shift, atau sedang bertugas).");
   const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, vehicleId));
   const pax = everyone.reduce((x, y) => x + y.passengers, 0);
   if (pax > veh.seats) fail(`Total penumpang ${pax} orang melebihi ${veh.seats} kursi ${veh.plate}. Kurangi booking yang digabung atau pilih kendaraan lebih besar.`);

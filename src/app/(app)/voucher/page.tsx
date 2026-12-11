@@ -1,6 +1,7 @@
 import { GaTabs } from "@/components/ga-tabs";
 import Link from "next/link";
-import { and, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lt, lte, ilike, sql } from "drizzle-orm";
+import { FilterBar, isDate } from "@/components/filter-bar";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { Table, td, Badge, btn, input, Card, Field, Alert, Pager, Stat } from "@/components/ui";
@@ -9,14 +10,23 @@ import { generateVouchers } from "./actions";
 
 export const metadata = { title: "Voucher BBM" };
 
-export default async function Vouchers({ searchParams }: { searchParams: Promise<{ status?: string; page?: string; ok?: string; err?: string }> }) {
+export default async function Vouchers({ searchParams }: { searchParams: Promise<{ status?: string; page?: string; ok?: string; err?: string; q?: string; nominal?: string; dari?: string; sampai?: string }> }) {
   const sp = await searchParams;
   await requireRole("admin_ga");
   const db = await getDb();
   const today = jktDate();
   const st = sp.status || "tersedia";
-  const cond =
+  const stCond =
     st === "terpakai" ? isNotNull(s.vouchers.bookingId) : st === "kedaluwarsa" ? and(isNull(s.vouchers.bookingId), lt(s.vouchers.validTo, today)) : and(isNull(s.vouchers.bookingId), gte(s.vouchers.validTo, today));
+  const cond = and(
+    stCond,
+    sp.q ? ilike(s.vouchers.code, `%${sp.q.trim()}%`) : undefined,
+    sp.nominal ? eq(s.vouchers.amount, Number(sp.nominal)) : undefined,
+    // validity overlaps the chosen period
+    isDate(sp.dari) ? gte(s.vouchers.validTo, sp.dari!) : undefined,
+    isDate(sp.sampai) ? lte(s.vouchers.validFrom, sp.sampai!) : undefined
+  );
+  const fq = Object.fromEntries(Object.entries({ q: sp.q, nominal: sp.nominal, dari: sp.dari, sampai: sp.sampai }).filter(([, v]) => v)) as Record<string, string>;
   const per = 30;
   const page = Math.max(1, Number(sp.page) || 1);
   const [rows, [{ c }], [sum]] = await Promise.all([
@@ -40,9 +50,15 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
+          <FilterBar action="/voucher" hidden={{ status: st }} active={Object.keys(fq).length > 0} cols="lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
+            <Field label="Kode"><input name="q" defaultValue={sp.q} placeholder="Kode voucher" className={input} /></Field>
+            <Field label="Nominal"><select name="nominal" defaultValue={sp.nominal || ""} className={input}><option value="">Semua</option><option value="200000">200.000</option><option value="300000">300.000</option><option value="500000">500.000</option></select></Field>
+            <Field label="Berlaku dari"><input type="date" name="dari" defaultValue={sp.dari} className={input} /></Field>
+            <Field label="Sampai"><input type="date" name="sampai" defaultValue={sp.sampai} className={input} /></Field>
+          </FilterBar>
           <div className="mb-3 flex gap-1 border-b border-slate-200">
             {[["tersedia", "Tersedia"], ["terpakai", "Terpakai"], ["kedaluwarsa", "Kedaluwarsa"]].map(([k, l]) => (
-              <Link key={k} href={`/voucher?status=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
+              <Link key={k} href={`/voucher?${new URLSearchParams({ status: k, ...fq })}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
             ))}
           </div>
           <Table head={["Kode", "Nominal", "Berlaku", "Status"]} empty={!rows.length}>
@@ -55,7 +71,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
               </tr>
             ))}
           </Table>
-          <Pager page={page} pages={Math.ceil(c / per)} base={`/voucher?status=${st}`} />
+          <Pager page={page} pages={Math.ceil(c / per)} base={`/voucher?${new URLSearchParams({ status: st, ...fq })}`} />
         </div>
         <Card title="Tambah voucher">
           <form action={generateVouchers} className="space-y-3">

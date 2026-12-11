@@ -36,7 +36,8 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
   const a = await availabilityForSlot(b.startAt, b.endAt, settings);
   const fit = a.freeVehicles.filter((v) => v.seats >= b.passengers && (b.passengers <= 2 || v.type !== "Pikap"));
   const today = jktDate();
-  const drivers = a.freeDrivers.filter((d) => !d.licenseExpiry || d.licenseExpiry >= today);
+  // only drivers who are on duty for the whole trip: not on leave, a working day, inside their shift, valid licence
+  const drivers = a.freeDrivers.filter((d) => d.inShift && (!d.licenseExpiry || d.licenseExpiry >= today));
   const { vh, dh } = await recentLoad(fit.map((v) => v.id), drivers.map((d) => d.id));
   const ratings = await db.select({ driverId: s.bookings.driverId, r: s.bookings.ratingDriver }).from(s.bookings).where(eq(s.bookings.status, "returned"));
   const avgRating = new Map<number, number>();
@@ -73,7 +74,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
     .map((d) => {
       const reasons: string[] = [];
       let score = 100;
-      if (d.inShift) reasons.push("Sesuai shift"); else { score -= 30; reasons.push("Di luar shift (lembur)"); }
+      reasons.push("Sesuai shift");
       const load = (dh.get(d.id) || 0) / maxDh;
       score -= load * 30;
       if (load < 0.4) reasons.push("Beban kerja ringan");
@@ -90,7 +91,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
       const st = new Date(Math.min(+tr.startAt, +b.startAt)), en = new Date(Math.max(+tr.endAt, +b.endAt));
       const memberIds = (await db.select({ id: s.bookings.id }).from(s.bookings).where(sql`coalesce(${s.bookings.tripLeadId}, ${s.bookings.id}) = ${tr.leadId} and ${s.bookings.status} = 'assigned'`)).map((x) => x.id);
       const av = await availabilityForSlot(st, en, settings, memberIds);
-      return av.freeVehicles.some((v) => v.id === tr.vehicleId) && (!tr.driverId || av.freeDrivers.some((d) => d.id === tr.driverId));
+      return av.freeVehicles.some((v) => v.id === tr.vehicleId) && (!tr.driverId || av.freeDrivers.some((d) => d.id === tr.driverId && d.inShift));
     })
   );
   const carpool = { pending: cands.pending, trips: cands.trips.filter((_, i) => tripsOk[i]) };
@@ -177,9 +178,9 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
         </Card>
         <div className="space-y-4">
           {b.driveMode === "with_driver" ? (
-            <Card title={`Driver tersedia (${scoredD.length})`}>
+            <Card title={`Driver tersedia (${scoredD.length})`} action={<span className="text-xs text-slate-500">Cuti, libur & di luar shift tidak ditampilkan</span>}>
               {scoredD.length === 0 ? (
-                <Alert tone="red">Tidak ada driver bebas di jam ini.</Alert>
+                <Alert tone="red">Tidak ada driver yang masuk kerja, sesuai shift, dan bebas di jam ini. Atur di Jadwal Driver atau minta pemohon menggeser jadwal.</Alert>
               ) : (
                 <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
                   {scoredD.map(({ d, reasons, hours }, i) => (

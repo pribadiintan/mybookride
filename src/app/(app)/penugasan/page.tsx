@@ -2,16 +2,17 @@ import { getSettings } from "@/lib/settings";
 import { GaTabs } from "@/components/ga-tabs";
 import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
-import { eq, inArray, and, isNotNull } from "drizzle-orm";
+import { eq, inArray, and, isNotNull, or, ilike, gte, lt } from "drizzle-orm";
+import { FilterBar, isDate } from "@/components/filter-bar";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { Table, td, Badge, btn, Alert } from "@/components/ui";
-import { fmtDateTime, TRAVEL_LABEL, DRIVE_LABEL } from "@/lib/format";
+import { Table, td, Badge, btn, Alert, Field, input } from "@/components/ui";
+import { fmtDateTime, TRAVEL_LABEL, DRIVE_LABEL, fromJkt, addDays } from "@/lib/format";
 import { canShare } from "@/lib/assign";
 
 export const metadata = { title: "Approval Admin GA" };
 
-export default async function AssignList({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+export default async function AssignList({ searchParams }: { searchParams: Promise<{ ok?: string; q?: string; dari?: string; sampai?: string; div?: string; mode?: string; gabung?: string }> }) {
   const sp = await searchParams;
   await requireRole("admin_ga");
   const db = await getDb();
@@ -22,8 +23,18 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
     .from(s.bookings)
     .innerJoin(s.users, eq(s.users.id, s.bookings.requesterId))
     .innerJoin(s.divisions, eq(s.divisions.id, s.bookings.divisionId))
-    .where(eq(s.bookings.status, "approved"))
+    .where(
+      and(
+        eq(s.bookings.status, "approved"),
+        sp.q ? or(ilike(s.bookings.code, `%${sp.q}%`), ilike(s.users.name, `%${sp.q}%`), ilike(s.bookings.destination, `%${sp.q}%`)) : undefined,
+        isDate(sp.dari) ? gte(s.bookings.startAt, fromJkt(sp.dari!)) : undefined,
+        isDate(sp.sampai) ? lt(s.bookings.startAt, fromJkt(addDays(sp.sampai!, 1))) : undefined,
+        sp.div ? eq(s.bookings.divisionId, Number(sp.div)) : undefined,
+        sp.mode ? eq(s.bookings.driveMode, sp.mode) : undefined
+      )
+    )
     .orderBy(s.bookings.startAt);
+  const divs = await db.select({ id: s.divisions.id, code: s.divisions.code, name: s.divisions.name }).from(s.divisions).orderBy(s.divisions.code);
   const cancelReq = await db
     .select({ b: s.bookings, name: s.users.name })
     .from(s.bookings)
@@ -36,6 +47,7 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
     .where(and(inArray(s.bookings.status, ["approved", "assigned"])));
   const carpoolCount = (b: (typeof rows)[number]["b"]) =>
     others.filter((o) => o.id !== b.id && o.startAt.getTime() > Date.now() && canShare(b, o, settings.carpoolWindowMin)).length;
+  const shown = sp.gabung === "ya" ? rows.filter((r) => carpoolCount(r.b) > 0) : rows;
   return (
     <>
       <GaTabs active="perjalanan" />
@@ -53,8 +65,17 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
           </ul>
         </div>
       )}
-      <Table head={["Berangkat", "Booking", "Pemohon", "Kebutuhan", "Saran", ""]} empty={!rows.length}>
-        {rows.map(({ b, name, div }) => {
+      <FilterBar action="/penugasan" active={!!(sp.q || sp.dari || sp.sampai || sp.div || sp.mode || sp.gabung)} cols="lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr_auto]">
+        <Field label="Cari"><input name="q" defaultValue={sp.q} placeholder="Kode, pemohon, tujuan" className={input} /></Field>
+        <Field label="Berangkat dari"><input type="date" name="dari" defaultValue={sp.dari} className={input} /></Field>
+        <Field label="Sampai"><input type="date" name="sampai" defaultValue={sp.sampai} className={input} /></Field>
+        <Field label="Divisi"><select name="div" defaultValue={sp.div || ""} className={input}><option value="">Semua</option>{divs.map((d) => <option key={d.id} value={d.id}>{d.code} · {d.name}</option>)}</select></Field>
+        <Field label="Pengemudi"><select name="mode" defaultValue={sp.mode || ""} className={input}><option value="">Semua</option><option value="with_driver">Dengan driver</option><option value="self_drive">Setir sendiri</option></select></Field>
+        <Field label="Gabung"><select name="gabung" defaultValue={sp.gabung || ""} className={input}><option value="">Semua</option><option value="ya">Bisa digabung</option></select></Field>
+      </FilterBar>
+      <p className="mb-2 text-sm text-slate-500">{shown.length} booking menunggu approval Admin GA</p>
+      <Table head={["Berangkat", "Booking", "Pemohon", "Kebutuhan", "Saran", ""]} empty={!shown.length}>
+        {shown.map(({ b, name, div }) => {
           const cp = carpoolCount(b);
           const soon = b.startAt.getTime() - Date.now() < 24 * 3600_000;
           return (
