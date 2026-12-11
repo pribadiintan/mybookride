@@ -75,7 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </Card>
           <Card title="Reset data demo" className="border-red-200">
             <form action={resetDemo} className="space-y-2">
-              <p className="text-sm text-slate-600">Menghapus semua data dan membuat ulang data dummy (500 pengguna, 200 kendaraan, 30 driver, ±3.000 booking) relatif terhadap tanggal hari ini.</p>
+              <p className="text-sm text-slate-600">Menghapus semua data dan membuat ulang data dummy (500 pengguna, 200 kendaraan, 30 driver, ±4.600 booking) relatif terhadap tanggal hari ini.</p>
               <input name="confirm" placeholder="Ketik RESET" className={input} />
               <button className={btn.danger}>Reset data demo</button>
             </form>

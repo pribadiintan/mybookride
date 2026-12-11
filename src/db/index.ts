@@ -41,10 +41,19 @@ export async function isInstalled(db: DB): Promise<boolean> {
 }
 
 export async function migrate(db: DB) {
-  const r = (await db.execute(sql`select to_regclass('public.app_meta') as t`)) as unknown;
-  const rows = Array.isArray(r) ? r : (r as { rows: { t: string | null }[] }).rows;
-  if (rows?.[0]?.t) return;
-  for (const s of MIGRATION_STATEMENTS) await db.execute(sql.raw(s));
+  // idempotent: safe to run again after a partial or concurrent attempt
+  for (const s0 of MIGRATION_STATEMENTS) {
+    const st = s0
+      .replace(/^CREATE TABLE "/, 'CREATE TABLE IF NOT EXISTS "')
+      .replace(/^CREATE INDEX "/, 'CREATE INDEX IF NOT EXISTS "')
+      .replace(/^CREATE UNIQUE INDEX "/, 'CREATE UNIQUE INDEX IF NOT EXISTS "');
+    try {
+      await db.execute(sql.raw(st));
+    } catch (e) {
+      const msg = String((e as { cause?: { message?: string } }).cause?.message || (e as Error).message);
+      if (!/already exists/i.test(msg)) throw e;
+    }
+  }
 }
 
 export { schema };

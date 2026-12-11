@@ -17,7 +17,7 @@ const DEMO = [
   ["superadmin@mybookride.test", "Super Admin", "Pengguna, divisi, setelan aplikasi"],
 ];
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ siap?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ siap?: string; proses?: string }> }) {
   const sp = await searchParams;
   let installed = false;
   let dbError = "";
@@ -63,8 +63,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           ) : !installed ? (
             <div className="mt-4 space-y-3">
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                Database masih kosong. Siapkan tabel dan data dummy (±500 pengguna, 200 kendaraan, 30 driver, ±3.000 booking). Proses ini sekitar 30–60 detik.
+                Database masih kosong. Siapkan tabel dan data dummy (±500 pengguna, 200 kendaraan, 30 driver, ±4.600 booking). Proses ini sekitar 30–60 detik.
               </p>
+              {sp.proses && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Data sedang disiapkan dari tab/klik lain. Tunggu sekitar 1 menit lalu muat ulang halaman ini.</p>}
               <form action={setupDatabase}>
                 <SetupButton />
               </form>

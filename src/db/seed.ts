@@ -111,9 +111,10 @@ export async function seed(db: DB, now = new Date()) {
   const fuelPrice = settings.fuelPricePerLiter;
 
   // wipe
-  for (const t of ["notifications","approvals","handovers","trip_costs","vouchers","incidents","maintenance","bookings","approval_matrix","driver_leaves","drivers","vehicles","users","divisions","settings","app_meta"]) {
+  for (const t of ["notifications","approvals","handovers","trip_costs","vouchers","incidents","maintenance","bookings","approval_matrix","driver_leaves","drivers","vehicles","users","divisions","settings"]) {
     await db.execute(sql.raw(`delete from ${t}`));
   }
+  await db.execute(sql.raw(`delete from app_meta where key = 'seeded'`));
 
   // divisions
   const divisions = DIVS.map(([code, name, cc, budget], i) => ({ id: i + 1, code, name, costCenter: cc, monthlyBudget: budget, active: true }));
