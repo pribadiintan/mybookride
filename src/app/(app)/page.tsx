@@ -87,8 +87,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         <svg className="pointer-events-none absolute bottom-0 right-0 h-full w-1/2 text-brand-700/10" viewBox="0 0 400 160" preserveAspectRatio="xMaxYMax meet" aria-hidden>
           <path fill="currentColor" d="M0 160V120h30V90h20v30h25V60h30v60h20V40h35v80h18V75h28v45h22V20h40v100h20V85h30v35h22V55h40v105z" />
         </svg>
-        <h1 className="relative text-2xl font-black tracking-tight text-slate-900 sm:text-[32px]">Selamat datang kembali, {user.name}!</h1>
-        <p className="relative mt-2 text-slate-600">Booking kendaraan dinas jadi lebih tertib: jelas siapa memakai, sampai kapan, dan siapa yang menyetujui.</p>
+        <h1 className="relative text-2xl font-black tracking-tight text-slate-900 sm:text-[32px]">Welcome, {user.name}!</h1>
         <div className="relative mt-5 flex flex-wrap gap-3">
           <Link href="/booking/baru" className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-800"><CalendarPlus className="h-4 w-4" /> Buat booking</Link>
           {isGa && <Link href="/ketersediaan" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"><CarFront className="h-4 w-4" /> Ketersediaan</Link>}

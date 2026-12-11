@@ -26,18 +26,19 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
   const [checking, startCheck] = useTransition();
 
   useEffect(() => {
+    if (!detail) return;
     const t = setTimeout(() => {
       startCheck(async () => setAvail(await checkAvailability(start, end, pax, init.id)));
     }, 350);
     return () => clearTimeout(t);
-  }, [start, end, pax, init.id]);
+  }, [start, end, pax, init.id, detail]);
 
   const driverNeeded = mode === "with_driver";
   const short = avail && (avail.vehicles === 0 || (driverNeeded && avail.drivers === 0));
   const tight = avail && !short && (avail.vehicles <= 3 || (driverNeeded && avail.drivers <= 2));
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+    <div className={detail ? "grid gap-5 lg:grid-cols-[1fr_320px]" : "max-w-3xl"}>
       <form action={action} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         {init.id && <input type="hidden" name="id" value={init.id} />}
         {blocked && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{blocked}</div>}
@@ -85,10 +86,10 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
           <button disabled={pending || !!blocked} className={btn.primary}>
             {pending ? "Mengirim…" : init.id ? "Kirim ulang untuk approval" : "Ajukan booking"}
           </button>
-          <span className="text-xs text-slate-500">Kendaraan dan driver ditentukan Admin GA saat approval.</span>
         </div>
       </form>
 
+      {detail && (
       <aside className="space-y-3">
         <div className={`rounded-xl border p-4 shadow-sm ${short ? "border-red-200 bg-red-50" : tight ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
           <h3 className="text-sm font-semibold text-slate-800">Ketersediaan di jam ini</h3>
@@ -125,6 +126,7 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
           )}
         </div>
       </aside>
+      )}
     </div>
   );
 }

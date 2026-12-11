@@ -16,7 +16,7 @@ export default async function NewBooking() {
   const end = toLocalInput(t).slice(0, 10) + "T16:00";
   return (
     <>
-      <PageHeader title="Booking kendaraan" subtitle="Ajukan pemakaian kendaraan operasional. Status ketersediaan di samping dihitung langsung dari jadwal." />
+      <PageHeader title="Booking kendaraan" />
       <BookingForm
         init={{ startAt: start, endAt: end, passengers: 1, driveMode: "with_driver", travelType: "round_trip", destination: "", purpose: "", estimateKm: 0 }}
         maxPassengers={settings.maxPassengers}
