@@ -41,10 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval TL", icon: "approval", badge: toApprove });
   if (isGa)
     items.push(
-      { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign },
+      { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign + toReview, also: ["/serah-terima", "/biaya"] },
       { href: "/ketersediaan", label: "Ketersediaan", icon: "availability" },
-      { href: "/serah-terima", label: "Serah Terima (QR)", icon: "handover" },
-      { href: "/biaya", label: "Biaya Perjalanan", icon: "cost", badge: toReview },
       { href: "/perawatan", label: "Perawatan & Dokumen", icon: "maintenance" }
     );
   items.push({ href: "/insiden", label: "Laporan Insiden", icon: "incident" });

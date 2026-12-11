@@ -1,8 +1,9 @@
+import { GaTabs } from "@/components/ga-tabs";
 import Link from "next/link";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { PageHeader, Table, td, Badge, btn, input } from "@/components/ui";
+import { Table, td, Badge, btn, input } from "@/components/ui";
 import { fmtDateTime, rupiah, num } from "@/lib/format";
 import { reviewCost } from "./actions";
 
@@ -30,7 +31,7 @@ export default async function Costs({ searchParams }: { searchParams: Promise<{ 
   };
   return (
     <>
-      <PageHeader title="Biaya perjalanan" subtitle="Periksa laporan BBM, tol, dan parkir. Konsumsi BBM yang jauh di bawah standar kendaraan ditandai." />
+      <GaTabs active="biaya" />
       <div className="mb-4 flex gap-1 border-b border-slate-200">
         {[["review", "Perlu direview"], ["selesai", "Sudah direview"]].map(([k, l]) => (
           <Link key={k} href={`/biaya?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>

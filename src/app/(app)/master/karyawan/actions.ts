@@ -61,8 +61,9 @@ async function syncDriver(db: Db, u: typeof s.users.$inferSelect, fd: FormData |
   const v = {
     empNo: u.empNo, name: u.name, phone: u.phone, licenseNo: u.licenseNo,
     licenseType: String(fd.get("licenseType") || "A"), licenseExpiry: String(fd.get("licenseExpiry") || "") || null,
-    shift: String(fd.get("shift") || "pagi"), pool: String(fd.get("pool") || "Pool Jakarta"), active: u.active,
+    pool: String(fd.get("pool") || "Pool Jakarta"), active: u.active,
   };
+  // shift & work days are managed in Master → Jadwal Driver
   if (u.driverId) await db.update(s.drivers).set(v).where(eq(s.drivers.id, u.driverId));
   else {
     const [d] = await db.insert(s.drivers).values(v).returning({ id: s.drivers.id });

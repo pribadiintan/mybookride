@@ -1,8 +1,9 @@
+import { GaTabs } from "@/components/ga-tabs";
 import Link from "next/link";
 import { and, eq, inArray, lte } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { PageHeader, Table, td, Badge, btn, input, Alert } from "@/components/ui";
+import { Table, td, Badge, btn, input, Alert } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 
 export const metadata = { title: "Serah terima" };
@@ -31,7 +32,7 @@ export default async function Handover({ searchParams }: { searchParams: Promise
   }
   return (
     <>
-      <PageHeader title="Serah terima kendaraan" subtitle="Check-out dan check-in dilakukan driver (atau pemohon yang setir sendiri) dengan scan QR di kendaraan. Di sini Admin GA memantau dan bisa melakukannya manual bila diperlukan." />
+      <GaTabs active="serah" />
       {sp.ok && <div className="mb-4"><Alert tone="emerald">{sp.code}: {sp.ok === "checkout" ? "kendaraan tercatat keluar" : "kendaraan tercatat kembali"}.</Alert></div>}
       <form className="mb-5 flex max-w-md gap-2">
         <input name="q" defaultValue={sp.q} placeholder="Plat nomor atau kode QR, mis. B 1234 ABC" className={input} />

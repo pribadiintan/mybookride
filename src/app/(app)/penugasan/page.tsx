@@ -1,9 +1,10 @@
+import { GaTabs } from "@/components/ga-tabs";
 import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
 import { eq, inArray, and, isNotNull } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { PageHeader, Table, td, Badge, btn, Alert } from "@/components/ui";
+import { Table, td, Badge, btn, Alert } from "@/components/ui";
 import { fmtDateTime, TRAVEL_LABEL, DRIVE_LABEL } from "@/lib/format";
 import { sameDestination } from "@/lib/assign";
 
@@ -35,7 +36,7 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
     others.filter((o) => o.id !== b.id && Math.abs(o.startAt.getTime() - b.startAt.getTime()) <= 90 * 60000 && sameDestination(o.destination, b.destination)).length;
   return (
     <>
-      <PageHeader title="Approval Admin GA" subtitle="Booking yang sudah disetujui TL. Setujui sekaligus tentukan kendaraan dan driver, atau tolak dengan alasan." />
+      <GaTabs active="perjalanan" />
       {sp.ok && <div className="mb-4"><Alert tone="emerald">{sp.ok}. Pemohon sudah diberi notifikasi.</Alert></div>}
       {cancelReq.length > 0 && (
         <div className="mb-5 rounded-2xl border border-red-200 bg-red-50/60 p-4">

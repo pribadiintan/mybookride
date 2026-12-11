@@ -52,12 +52,11 @@ export default async function UserEdit({ params, searchParams }: { params: Promi
     </div>
   );
   const driverBlock = (
-    <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
+    <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
       <Field label="Jenis SIM"><select name="licenseType" defaultValue={drv?.licenseType ?? "A"} className={input}>{["A", "B1", "B1 Umum", "B2"].map((x) => <option key={x}>{x}</option>)}</select></Field>
       <Field label="SIM berlaku s.d."><input type="date" name="licenseExpiry" defaultValue={drv?.licenseExpiry ?? ""} className={input} /></Field>
-      <Field label="Shift"><select name="shift" defaultValue={drv?.shift ?? "pagi"} className={input}><option value="pagi">Pagi 06–15</option><option value="siang">Siang 11–20</option><option value="penuh">Penuh 06–20</option></select></Field>
       <Field label="Pool"><input name="pool" defaultValue={drv?.pool ?? "Pool Jakarta"} className={input} /></Field>
-      <p className="text-xs text-slate-500 sm:col-span-4">Hari kerja dan cuti driver diatur di <Link href="/master/jadwal-driver" className="font-bold text-brand-700 hover:underline">Master → Jadwal Driver</Link>.</p>
+      <p className="text-xs text-slate-500 sm:col-span-3">Shift, hari kerja, dan cuti driver diatur di <Link href="/master/jadwal-driver" className="font-bold text-brand-700 hover:underline">Master → Jadwal Driver</Link>.</p>
     </div>
   );
 

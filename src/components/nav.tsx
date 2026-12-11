@@ -12,7 +12,7 @@ const ICONS: Record<string, LucideIcon> = {
   handover: QrCode, cost: Wallet, maintenance: Wrench, dashboard: LayoutDashboard, master: Database, incident: AlertTriangle, bell: Bell,
 };
 
-export type NavItem = { href: string; label: string; icon: string; badge?: number; children?: { href: string; label: string }[] };
+export type NavItem = { href: string; label: string; icon: string; badge?: number; also?: string[]; children?: { href: string; label: string }[] };
 export type Profile = { name: string; empNo: string; email: string; division: string; role: string };
 
 export function SideNav({ items, profile }: { items: NavItem[]; profile: Profile }) {
@@ -21,7 +21,9 @@ export function SideNav({ items, profile }: { items: NavItem[]; profile: Profile
   const allHrefs = items.flatMap((i) => (i.children ? i.children.map((c) => c.href) : [i.href]));
   const matches = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
   // only the most specific matching menu item is active (e.g. /booking/baru is not also "Booking Saya")
-  const isActive = (href: string) => matches(href) && !allHrefs.some((h) => h !== href && h.length > href.length && matches(h));
+  const isActive = (href: string) =>
+    (matches(href) && !allHrefs.some((h) => h !== href && h.length > href.length && matches(h))) ||
+    !!items.find((i) => i.href === href)?.also?.some(matches);
   const masterOpenInit = items.some((i) => i.children?.some((c) => isActive(c.href)));
   const [masterOpen, setMasterOpen] = useState(masterOpenInit);
 
