@@ -336,7 +336,7 @@ export async function seed(db: DB, now = new Date()) {
     const createdAt = opts.createdAt || new Date(a - between(1, 6) * 24 * hourMs - between(0, 8) * hourMs);
     const bk: B = {
       id, code: bCode(createdAt), requesterId: u.id, divisionId: u.divisionId as number, passengers: pax, driveMode,
-      travelType: multi ? "group" : pick(["round_trip", "round_trip", "round_trip", "one_way"]),
+      travelType: pick(["round_trip", "round_trip", "round_trip", "one_way"]),
       destination: dest[0], purpose: opts.purpose || pick(PURPOSES), estimateKm: dest[1], startAt: opts.start, endAt: opts.end,
       status: opts.status, currentLevel: opts.level || 1, createdAt, updatedAt: createdAt,
     };

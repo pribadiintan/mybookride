@@ -75,8 +75,8 @@ export const STATUS_TONE: Record<string, string> = {
   cancelled: "slate",
 };
 export const TRAVEL_LABEL: Record<string, string> = {
-  one_way: "Sekali jalan",
-  round_trip: "Pulang pergi",
+  one_way: "Sekali Jalan",
+  round_trip: "Pulang Pergi",
   group: "Perjalanan grup",
 };
 export const DRIVE_LABEL: Record<string, string> = { with_driver: "Dengan driver", self_drive: "Setir sendiri" };

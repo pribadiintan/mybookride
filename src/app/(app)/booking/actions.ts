@@ -52,7 +52,7 @@ export async function saveBooking(_: unknown, fd: FormData) {
   const end = parseLocal(fd.get("endAt"));
   const passengers = Number(fd.get("passengers") || 1);
   const driveMode = String(fd.get("driveMode") || "with_driver");
-  const travelType = String(fd.get("travelType") || "round_trip");
+  const travelType = fd.get("travelType") === "one_way" ? "one_way" : "round_trip";
   const destination = String(fd.get("destination") || "").trim();
   const purpose = String(fd.get("purpose") || "").trim();
   const estimateKm = Number(fd.get("estimateKm") || 0);

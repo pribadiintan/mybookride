@@ -48,10 +48,10 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
           <Field label="Kembali (perkiraan)">
             <input type="datetime-local" name="endAt" required value={end} onChange={(e) => setEnd(e.target.value)} className={input} />
           </Field>
-          <Field label="Jumlah penumpang (termasuk Anda)">
+          <Field label="Jumlah Penumpang">
             <select name="passengers" value={pax} onChange={(e) => setPax(Number(e.target.value))} className={input}>
               {Array.from({ length: maxPassengers }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>{n} orang</option>
+                <option key={n} value={n}>{n}</option>
               ))}
             </select>
           </Field>
@@ -63,9 +63,8 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
           </Field>
           <Field label="Jenis perjalanan">
             <select name="travelType" defaultValue={init.travelType} className={input}>
-              <option value="round_trip">Pulang pergi</option>
-              <option value="one_way">Sekali jalan</option>
-              <option value="group">Perjalanan grup / beberapa tujuan</option>
+              <option value="round_trip">Pulang Pergi</option>
+              <option value="one_way">Sekali Jalan</option>
             </select>
           </Field>
           <Field label="Tujuan" className="sm:col-span-2">
@@ -124,9 +123,6 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, de
               {tight && <p className="mt-2 text-sm font-medium text-amber-900">Tersisa sedikit. Ajukan secepatnya.</p>}
             </>
           )}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-sm">
-          <b className="text-slate-800">Alur:</b> pengajuan → approval Leader → approval Admin GA (sekaligus penugasan kendaraan & driver) → serah terima (scan QR) → kembali → laporan biaya & penilaian.
         </div>
       </aside>
     </div>
