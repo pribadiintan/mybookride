@@ -29,11 +29,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const isGa = hasRole(user, "admin_ga");
   const isLeader = hasRole(user, "leader");
   const [div] = user.divisionId ? await db.select().from(s.divisions).where(eq(s.divisions.id, user.divisionId)) : [];
-  const items: NavItem[] = [
-    { href: "/", label: "Beranda", icon: "home" },
-    { href: "/booking/baru", label: "Buat Booking", icon: "booking_new" },
-    { href: "/booking", label: "Booking Saya", icon: "booking" },
-  ];
+  const driverOnly = user.roles.includes("driver") && !isGa && !isLeader && !user.roles.includes("pemohon");
+  const items: NavItem[] = driverOnly
+    ? [{ href: "/tugas", label: "Tugas Saya", icon: "handover" }]
+    : [
+        { href: "/", label: "Beranda", icon: "home" },
+        { href: "/booking/baru", label: "Buat Booking", icon: "booking_new" },
+        { href: "/booking", label: "Booking Saya", icon: "booking" },
+      ];
   if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval Leader", icon: "approval", badge: toApprove });
   if (isGa)
     items.push(

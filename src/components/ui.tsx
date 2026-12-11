@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/format";
+import { STATUS_LABEL, STATUS_TONE, userStatus } from "@/lib/format";
 
 const TONES: Record<string, string> = {
   slate: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -21,8 +21,10 @@ export function Badge({ tone = "slate", children, className = "" }: { tone?: str
   );
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  return <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status] || status}</Badge>;
+/** ops=true shows the operational status (Admin GA, driver); otherwise the 4 user-facing statuses */
+export function StatusBadge({ status, ops = false }: { status: string; ops?: boolean }) {
+  const k = ops ? status : userStatus(status);
+  return <Badge tone={STATUS_TONE[k]}>{STATUS_LABEL[k] || k}</Badge>;
 }
 
 export function Card({ children, className = "", title, action }: { children: ReactNode; className?: string; title?: ReactNode; action?: ReactNode }) {

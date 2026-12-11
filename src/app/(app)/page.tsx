@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { and, eq, inArray, desc, sql } from "drizzle-orm";
 import { requireUser, hasRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
@@ -6,13 +7,14 @@ import { fleetSnapshot, docFlags, unratedBooking, bookingDisplayStatus } from "@
 import { getSettings } from "@/lib/settings";
 import { Card, PageHeader, Stat, StatusBadge, btn, Alert, Badge } from "@/components/ui";
 import { fmtDateTime, fmtTime } from "@/lib/format";
-import { ShieldCheck, QrCode, AlarmClock, CheckSquare, Send, CarFront, Route, CalendarPlus, ClipboardList, Star, ArrowRight } from "lucide-react";
+import { ShieldCheck, QrCode, AlarmClock, CheckSquare, Send, CarFront, Clock, CalendarPlus, ClipboardList, Star, ArrowRight } from "lucide-react";
 
 export const metadata = { title: "Beranda" };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ akses?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
+  if (user.roles.includes("driver") && !user.roles.some((r) => ["pemohon", "leader", "admin_ga"].includes(r))) redirect("/tugas");
   const db = await getDb();
   const settings = await getSettings();
   const now = new Date();
@@ -56,9 +58,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         .innerJoin(s.approvalMatrix, and(eq(s.approvalMatrix.divisionId, s.bookings.divisionId), eq(s.approvalMatrix.level, s.bookings.currentLevel)))
         .where(and(eq(s.bookings.status, "pending"), eq(s.approvalMatrix.approverId, user.id)))
     : [{ toApprove: 0 }];
-  const myWaiting = mine.filter((b) => ["pending", "approved", "revise"].includes(b.status)).length;
-  const myReady = mine.filter((b) => b.status === "assigned").length;
-  const myOnTrip = mine.filter((b) => b.status === "in_use").length;
+  const myWaitTl = mine.filter((b) => ["pending", "revise"].includes(b.status)).length;
+  const myWaitGa = mine.filter((b) => b.status === "approved").length;
+  const myApproved = mine.filter((b) => ["assigned", "in_use"].includes(b.status)).length;
 
   type Tile = { label: string; value: number; desc: string; cta: string; href: string; tone: "slate" | "navy" | "brand" | "amber" | "red"; icon: React.ReactNode };
   const tiles: Tile[] = isGa
@@ -68,10 +70,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         { label: "Terlambat kembali", value: overdue.length, desc: "Melewati jadwal kembali", cta: "Lihat kendaraan", href: "/ketersediaan?status=overdue", tone: "red", icon: <AlarmClock className="h-6 w-6" /> },
       ]
     : [
-        ...(isLeader ? [{ label: "Approval Leader", value: toApprove, desc: "Pengajuan tim menunggu Anda", cta: "Review pengajuan", href: "/approval", tone: "amber" as const, icon: <CheckSquare className="h-6 w-6" /> }] : []),
-        { label: "Menunggu approval", value: myWaiting, desc: "Booking dalam proses approval", cta: "Lihat status", href: "/booking", tone: "navy", icon: <Send className="h-6 w-6" /> },
-        { label: "Siap berangkat", value: myReady, desc: "Kendaraan & driver sudah ditugaskan", cta: "Buka booking", href: "/booking", tone: "brand", icon: <CarFront className="h-6 w-6" /> },
-        ...(!isLeader ? [{ label: "Sedang berjalan", value: myOnTrip, desc: "Perjalanan yang sedang berlangsung", cta: "Lihat perjalanan", href: "/booking", tone: "slate" as const, icon: <Route className="h-6 w-6" /> }] : []),
+        ...(isLeader ? [{ label: "Approval TL", value: toApprove, desc: "Pengajuan tim menunggu Anda", cta: "Review pengajuan", href: "/approval", tone: "amber" as const, icon: <CheckSquare className="h-6 w-6" /> }] : []),
+        { label: "Waiting for Approval TL", value: myWaitTl, desc: "Menunggu persetujuan Leader", cta: "Lihat booking", href: "/booking?status=wait_tl", tone: "slate", icon: <Send className="h-6 w-6" /> },
+        { label: "Waiting for Approval GA", value: myWaitGa, desc: "Menunggu persetujuan Admin GA", cta: "Lihat booking", href: "/booking?status=wait_ga", tone: "navy", icon: <Clock className="h-6 w-6" /> },
+        { label: "Approved", value: myApproved, desc: "Kendaraan & driver sudah ditugaskan", cta: "Lihat booking", href: "/booking?status=approved_u", tone: "brand", icon: <CarFront className="h-6 w-6" /> },
       ];
   const toneCls: Record<Tile["tone"], { border: string; icon: string; btn: string }> = {
     slate: { border: "border-l-slate-500", icon: "bg-slate-100 text-slate-600", btn: "bg-slate-600 hover:bg-slate-700" },

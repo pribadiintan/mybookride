@@ -25,7 +25,7 @@ export const divisions = mbr.table("divisions", {
   active: boolean("active").notNull().default(true),
 });
 
-// roles: pemohon (User), leader, admin_ga (Admin GA = super user)
+// roles: pemohon (User), leader, admin_ga (Admin GA = super user), driver
 export const users = mbr.table(
   "users",
   {
@@ -40,6 +40,7 @@ export const users = mbr.table(
     position: text("position").notNull().default("Staf"),
     licenseNo: text("license_no").notNull().default(""),
     selfDriveAllowed: boolean("self_drive_allowed").notNull().default(false),
+    driverId: integer("driver_id"),
     active: boolean("active").notNull().default(true),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
@@ -120,6 +121,8 @@ export const bookings = mbr.table(
     assignedAt: ts("assigned_at"),
     assignNote: text("assign_note").notNull().default(""),
     cancelReason: text("cancel_reason").notNull().default(""),
+    cancelRequestedAt: ts("cancel_requested_at"),
+    cancelRequestNote: text("cancel_request_note").notNull().default(""),
     ratingDriver: integer("rating_driver"),
     ratingGa: integer("rating_ga"),
     ratingNote: text("rating_note").notNull().default(""),

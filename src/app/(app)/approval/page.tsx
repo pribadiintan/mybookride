@@ -44,7 +44,7 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
           <Link key={k} href={`/approval?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
         ))}
       </div>
-      {sp.err === "catatan" && <div className="mb-3"><Alert tone="red">Catatan wajib diisi saat menolak atau meminta revisi.</Alert></div>}
+      {sp.err === "catatan" && <div className="mb-3"><Alert tone="red">Alasan wajib diisi saat menolak.</Alert></div>}
       {tab === "antrean" && stale.length > 0 && (
         <div className="mb-3"><Alert>{stale.length} pengajuan sudah menunggu lebih dari {settings.staleApprovalDays} hari. Mohon diputuskan agar pemohon bisa merencanakan perjalanan.</Alert></div>
       )}
@@ -67,16 +67,15 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <Badge tone="amber">Approval Leader</Badge>
+                      <Badge tone="amber">Waiting for Approval TL</Badge>
                       <span className={`text-xs ${days >= settings.staleApprovalDays ? "font-medium text-amber-700" : "text-slate-500"}`}>Menunggu {days} hari</span>
                     </div>
                   </div>
                   <form action={decide} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="id" value={b.id} />
                     <input type="hidden" name="back" value="/approval" />
-                    <input name="note" placeholder="Catatan (wajib untuk tolak/revisi)" className={`${input} max-w-sm! flex-1`} />
+                    <input name="note" placeholder="Alasan (wajib jika menolak)" className={`${input} max-w-sm! flex-1`} />
                     <button name="decision" value="approved" className={btn.primary}>Setujui</button>
-                    <button name="decision" value="revise" className={btn.warn}>Revisi</button>
                     <button name="decision" value="rejected" className={btn.danger}>Tolak</button>
                   </form>
                 </div>
@@ -92,7 +91,7 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
               <td className={td}><Link href={`/booking/${id}`} className="text-brand-700 hover:underline">{code}</Link><div className="text-xs text-slate-500">{dest}</div></td>
               <td className={td}>{name}</td>
               <td className={td}>{a.level === 1 ? "Leader" : "Admin GA"}</td>
-              <td className={td}><Badge tone={a.decision === "approved" ? "emerald" : a.decision === "rejected" ? "red" : "orange"}>{a.decision === "approved" ? "Disetujui" : a.decision === "rejected" ? "Ditolak" : "Revisi"}</Badge></td>
+              <td className={td}><Badge tone={a.decision === "approved" ? "emerald" : a.decision === "rejected" ? "red" : "orange"}>{a.decision === "approved" ? "Approved" : "Rejected"}</Badge></td>
               <td className={`${td} text-xs`}>{a.note || "-"}</td>
             </tr>
           ))}

@@ -13,6 +13,7 @@ const DEMO = [
   ["user@mybookride.test", "User", "Karyawan yang mengajukan booking"],
   ["leader@mybookride.test", "Leader", "Approval tahap 1 (Divisi Operasi Proyek)"],
   ["admin.ga@mybookride.test", "Admin GA", "Approval tahap 2 & penugasan, serah terima, master data, dashboard"],
+  ["driver@mybookride.test", "Driver", "Check-out & check-in kendaraan lewat scan QR"],
 ];
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ siap?: string; proses?: string }> }) {

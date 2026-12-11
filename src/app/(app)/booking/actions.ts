@@ -108,13 +108,12 @@ export async function cancelBooking(fd: FormData) {
   const reason = String(fd.get("reason") || "Dibatalkan pemohon");
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
   if (!b) return;
-  const isOwner = b.requesterId === user.id;
-  if (!(isOwner || hasRole(user, "admin_ga"))) return;
+  if (!hasRole(user, "admin_ga")) return;
   if (!["pending", "revise", "approved", "assigned"].includes(b.status)) return;
   await db.update(s.bookings).set({ status: "cancelled", cancelReason: reason, updatedAt: new Date() }).where(eq(s.bookings.id, id));
   if (b.voucherId) await db.update(s.vouchers).set({ bookingId: null, usedAt: null }).where(eq(s.vouchers.id, b.voucherId));
-  const targets = [...(b.status === "assigned" ? await adminGaIds() : []), ...(isOwner ? [] : [b.requesterId])];
-  await notify(targets, "Booking dibatalkan", `${b.code} · ${b.destination} · ${reason}`, `/booking/${id}`);
+  const driverUser = b.driverId ? await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.driverId, b.driverId)) : [];
+  await notify([b.requesterId, ...driverUser.map((d) => d.id)], "Booking dibatalkan Admin GA", `${b.code} · ${b.destination} · ${reason}`, `/booking/${id}`);
   revalidatePath("/", "layout");
 }
 
@@ -130,8 +129,8 @@ export async function decide(fd: FormData) {
   if (!b || b.status !== "pending") redirect(back);
   const ap = await approverFor(b.divisionId, b.currentLevel);
   if (ap !== user.id) redirect(back);
-  if ((decision === "rejected" || decision === "revise") && note.length < 3) redirect(`${back}${back.includes("?") ? "&" : "?"}err=catatan`);
-  await db.insert(s.approvals).values({ bookingId: id, level: b.currentLevel, approverId: user.id, decision, note });
+  if (decision !== "approved" && note.length < 3) redirect(`${back}${back.includes("?") ? "&" : "?"}err=catatan`);
+  await db.insert(s.approvals).values({ bookingId: id, level: b.currentLevel, approverId: user.id, decision: decision === "approved" ? "approved" : "rejected", note });
   const where = `${b.code} · ${b.destination}`;
   if (decision === "approved") {
     const nl = await nextLevel(b.divisionId, b.requesterId, b.currentLevel + 1, 1);
@@ -141,15 +140,12 @@ export async function decide(fd: FormData) {
       await notify([b.requesterId], `Disetujui lapis ${b.currentLevel}, lanjut ke lapis ${nl.level}`, where, `/booking/${id}`);
     } else {
       await db.update(s.bookings).set({ status: "approved", updatedAt: new Date() }).where(eq(s.bookings.id, id));
-      await notify([b.requesterId], "Disetujui Leader, menunggu approval Admin GA", where, `/booking/${id}`);
+      await notify([b.requesterId], "Disetujui TL · Waiting for Approval GA", where, `/booking/${id}`);
       await notify(await adminGaIds(), "Booking menunggu approval Admin GA", where, `/penugasan/${id}`);
     }
-  } else if (decision === "rejected") {
+  } else {
     await db.update(s.bookings).set({ status: "rejected", updatedAt: new Date() }).where(eq(s.bookings.id, id));
-    await notify([b.requesterId], "Booking ditolak", `${where} · ${note}`, `/booking/${id}`);
-  } else if (decision === "revise") {
-    await db.update(s.bookings).set({ status: "revise", currentLevel: 1, updatedAt: new Date() }).where(eq(s.bookings.id, id));
-    await notify([b.requesterId], "Booking perlu direvisi", `${where} · ${note}`, `/booking/${id}`);
+    await notify([b.requesterId], "Booking Rejected oleh TL", `${where} · ${note}`, `/booking/${id}`);
   }
   revalidatePath("/", "layout");
   redirect(back);
@@ -182,4 +178,17 @@ export async function rateBooking(fd: FormData) {
   await db.update(s.bookings).set({ ratingDriver: b.driverId ? rd : null, ratingGa: rg, ratingNote: String(fd.get("ratingNote") || "") }).where(eq(s.bookings.id, id));
   revalidatePath("/", "layout");
   redirect(`/booking/${id}?ok=rating`);
+}
+
+export async function requestCancel(fd: FormData) {
+  const user = await requireUser();
+  const db = await getDb();
+  const id = Number(fd.get("id"));
+  const note = String(fd.get("note") || "").trim();
+  const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
+  if (!b || b.requesterId !== user.id || !["pending", "revise", "approved", "assigned"].includes(b.status)) redirect(`/booking/${id}`);
+  await db.update(s.bookings).set({ cancelRequestedAt: new Date(), cancelRequestNote: note }).where(eq(s.bookings.id, id));
+  await notify(await adminGaIds(), "Permintaan pembatalan booking", `${b.code} · ${user.name}${note ? ` · ${note}` : ""}`, `/booking/${id}`);
+  revalidatePath("/", "layout");
+  redirect(`/booking/${id}?ok=minta-batal`);
 }

@@ -1,5 +1,5 @@
 {
-  "id": "5c4373f5-51e9-4db8-879d-4cdd6935540b",
+  "id": "cb2626d4-3dfc-4cf5-b8b4-6686c3fdd499",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -247,6 +247,19 @@
         },
         "cancel_reason": {
           "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "cancel_requested_at": {
+          "name": "cancel_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_request_note": {
+          "name": "cancel_request_note",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -1105,6 +1118,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "driver_id": {
+          "name": "driver_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "active": {
           "name": "active",

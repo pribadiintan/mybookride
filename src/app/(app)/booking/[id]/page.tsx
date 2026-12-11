@@ -7,7 +7,7 @@ import { approverFor, bookingDisplayStatus } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
 import { Card, PageHeader, StatusBadge, Badge, btn, input, Alert } from "@/components/ui";
 import { fmtDateTime, rupiah, TRAVEL_LABEL, DRIVE_LABEL, FUEL_LABEL, maskPhone, num } from "@/lib/format";
-import { decide, cancelBooking, rateBooking } from "../actions";
+import { decide, cancelBooking, rateBooking, requestCancel } from "../actions";
 import { CostForm } from "./cost-form";
 
 export default async function BookingDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
@@ -28,7 +28,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   const isOwner = b.requesterId === user.id;
   const isGa = hasRole(user, "admin_ga");
   const isApproverAny = matrix.some((m) => m.approverId === user.id);
-  if (!(isOwner || isGa || isApproverAny || hasRole(user, "admin_ga"))) notFound();
+  const isMyDriver = !!user.driverId && b.driverId === user.driverId;
+  const isOps = isGa || isMyDriver;
+  if (!(isOwner || isGa || isApproverAny || isMyDriver)) notFound();
 
   const [vehicle] = b.vehicleId ? await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId)) : [];
   const [driver] = b.driverId ? await db.select().from(s.drivers).where(eq(s.drivers.id, b.driverId)) : [];
@@ -53,7 +55,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   const currentApprover = b.status === "pending" ? await approverFor(b.divisionId, b.currentLevel) : null;
   const [currentApproverName] = currentApprover ? await db.select({ name: s.users.name }).from(s.users).where(eq(s.users.id, currentApprover)) : [];
   const canDecide = currentApprover === user.id;
-  const canCancel = (isOwner || isGa) && ["pending", "revise", "approved", "assigned"].includes(b.status);
+  const canCancel = isGa && ["pending", "revise", "approved", "assigned"].includes(b.status);
+  const canRequestCancel = isOwner && !isGa && ["pending", "revise", "approved", "assigned"].includes(b.status) && !b.cancelRequestedAt;
+  const canHandover = ["assigned", "in_use"].includes(b.status) && !!vehicle && (isOps || (isOwner && b.driveMode === "self_drive"));
   const checkout = handovers.find((x) => x.h.type === "checkout");
   const checkin = handovers.find((x) => x.h.type === "checkin");
   const km = checkout && checkin ? checkin.h.odometer - checkout.h.odometer : 0;
@@ -65,13 +69,13 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   approvals.forEach(({ a, name }) =>
     events.push({
       at: a.decidedAt,
-      title: `${a.decision === "approved" ? "Disetujui" : a.decision === "rejected" ? "Ditolak" : "Diminta revisi"} · ${a.level === 1 ? "Leader" : "Admin GA"}`,
+      title: `${a.decision === "approved" ? "Disetujui" : a.decision === "rejected" ? "Ditolak" : "Diminta revisi"} · ${a.level === 1 ? "TL" : "Admin GA"}`,
       body: `${name}${a.note ? ` — “${a.note}”` : ""}`,
       tone: a.decision === "approved" ? "emerald" : a.decision === "rejected" ? "red" : "orange",
     })
   );
   if (b.assignedAt) events.push({ at: b.assignedAt, title: "Kendaraan & driver ditugaskan", body: `oleh ${assigner?.name || "Admin GA"}${b.assignNote ? ` — ${b.assignNote}` : ""}`, tone: "indigo" });
-  handovers.forEach(({ h, name }) =>
+  if (isOps) handovers.forEach(({ h, name }) =>
     events.push({
       at: h.at,
       title: h.type === "checkout" ? "Serah terima keluar (check-out)" : "Kendaraan kembali (check-in)",
@@ -79,8 +83,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
       tone: h.type === "checkout" ? "indigo" : "emerald",
     })
   );
-  costs.forEach((c) => events.push({ at: c.submittedAt, title: "Laporan biaya dikirim", body: rupiah(c.fuel + c.toll + c.parking + c.other), tone: "slate" }));
-  if (b.status === "cancelled") events.push({ at: b.updatedAt, title: "Dibatalkan", body: b.cancelReason, tone: "red" });
+  if (isOps) costs.forEach((c) => events.push({ at: c.submittedAt, title: "Laporan biaya dikirim", body: rupiah(c.fuel + c.toll + c.parking + c.other), tone: "slate" }));
+  if (b.cancelRequestedAt) events.push({ at: b.cancelRequestedAt, title: "Pemohon meminta pembatalan", body: b.cancelRequestNote, tone: "orange" });
+  if (b.status === "cancelled") events.push({ at: b.updatedAt, title: "Dibatalkan oleh Admin GA", body: b.cancelReason, tone: "red" });
   events.sort((x, y) => +x.at - +y.at);
   const dot: Record<string, string> = { slate: "bg-slate-400", emerald: "bg-emerald-500", red: "bg-red-500", orange: "bg-orange-500", indigo: "bg-indigo-500" };
 
@@ -88,22 +93,27 @@ export default async function BookingDetail({ params, searchParams }: { params: 
     <>
       <PageHeader
         title={`${b.code}`}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={status} />{b.status === "pending" && <span>menunggu {currentApproverName?.name}</span>}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={status} ops={isOps} />{b.status === "pending" && <span>menunggu {currentApproverName?.name}</span>}</span>}
         actions={
           <>
-            {isOwner && b.status === "revise" && <Link href={`/booking/${b.id}/ubah`} className={btn.primary}>Revisi & kirim ulang</Link>}
             {isGa && b.status === "approved" && <Link href={`/penugasan/${b.id}`} className={btn.primary}>Proses approval Admin GA</Link>}
-            {isGa && ["assigned", "in_use"].includes(b.status) && vehicle && <Link href={`/scan/${vehicle.qrToken}`} className={btn.primary}>Serah terima</Link>}
+            {canHandover && <Link href={`/scan/${vehicle!.qrToken}`} className={btn.primary}>{b.status === "assigned" ? "Check-out (ambil kendaraan)" : "Check-in (kembalikan)"}</Link>}
             {["assigned", "in_use", "returned"].includes(b.status) && <Link href={`/booking/${b.id}/spk`} className={btn.secondary}>SPK</Link>}
-            {["in_use", "returned"].includes(b.status) && (isOwner || isGa) && <Link href={`/insiden/baru?booking=${b.id}`} className={btn.secondary}>Laporkan insiden</Link>}
+            {["in_use", "returned"].includes(b.status) && (isOwner || isOps) && <Link href={`/insiden/baru?booking=${b.id}`} className={btn.secondary}>Laporkan insiden</Link>}
           </>
         }
       />
       {sp.ok === "baru" && <div className="mb-4"><Alert tone="emerald">Pengajuan terkirim. Anda akan mendapat notifikasi setiap ada keputusan.</Alert></div>}
-      {sp.ok === "revisi" && <div className="mb-4"><Alert tone="emerald">Revisi terkirim dan kembali ke approval Leader.</Alert></div>}
+      {sp.ok === "minta-batal" && <div className="mb-4"><Alert tone="emerald">Permintaan pembatalan terkirim ke Admin GA.</Alert></div>}
+      {isGa && b.cancelRequestedAt && canCancel && <div className="mb-4"><Alert tone="red">Pemohon meminta booking ini dibatalkan{b.cancelRequestNote ? `: “${b.cancelRequestNote}”` : ""}. Batalkan lewat kotak di kanan.</Alert></div>}
+      {isOwner && b.cancelRequestedAt && !["cancelled", "rejected", "returned"].includes(b.status) && <div className="mb-4"><Alert tone="sky">Permintaan pembatalan sudah dikirim ke Admin GA.</Alert></div>}
+      {["rejected", "cancelled"].includes(b.status) && !isOps && (
+        <div className="mb-4"><Alert tone="red">{b.status === "cancelled" ? `Dibatalkan Admin GA: ${b.cancelReason}` : `Ditolak: ${approvals.filter((x) => x.a.decision === "rejected").pop()?.a.note || "-"}`}</Alert></div>
+      )}
+      {isOwner && b.status === "assigned" && b.driveMode === "self_drive" && <div className="mb-4"><Alert tone="sky">Anda menyetir sendiri. Saat mengambil dan mengembalikan kendaraan, scan QR di kendaraan (atau tekan tombol Check-out/Check-in di atas).</Alert></div>}
       {sp.ok === "rating" && <div className="mb-4"><Alert tone="emerald">Terima kasih atas penilaiannya.</Alert></div>}
-      {sp.err === "catatan" && <div className="mb-4"><Alert tone="red">Catatan wajib diisi saat menolak atau meminta revisi.</Alert></div>}
-      {status === "overdue" && <div className="mb-4"><Alert tone="red">Kendaraan terlambat kembali sejak {fmtDateTime(b.endAt)}.</Alert></div>}
+      {sp.err === "catatan" && <div className="mb-4"><Alert tone="red">Alasan wajib diisi saat menolak.</Alert></div>}
+      {status === "overdue" && isOps && <div className="mb-4"><Alert tone="red">Kendaraan terlambat kembali sejak {fmtDateTime(b.endAt)}.</Alert></div>}
       {b.status === "pending" && waitingDays >= settings.staleApprovalDays && (
         <div className="mb-4"><Alert>Pengajuan ini sudah menunggu {Math.floor(waitingDays)} hari di Leader. Tidak ada persetujuan otomatis; approver sudah diingatkan lewat notifikasi.</Alert></div>
       )}
@@ -114,10 +124,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             <Card title="Keputusan Anda sebagai Leader" className="border-amber-300 ring-1 ring-amber-200">
               <form action={decide} className="space-y-3">
                 <input type="hidden" name="id" value={b.id} />
-                <textarea name="note" rows={2} placeholder="Catatan (wajib jika menolak atau minta revisi)" className={input} />
+                <textarea name="note" rows={2} placeholder="Alasan (wajib jika menolak)" className={input} />
                 <div className="flex flex-wrap gap-2">
                   <button name="decision" value="approved" className={btn.primary}>Setujui</button>
-                  <button name="decision" value="revise" className={btn.warn}>Minta revisi</button>
                   <button name="decision" value="rejected" className={btn.danger}>Tolak</button>
                 </div>
               </form>
@@ -149,21 +158,21 @@ export default async function BookingDetail({ params, searchParams }: { params: 
               {b.status === "approved" && (
                 <li>
                   <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-sky-500 bg-white" />
-                  <div className="text-sm font-medium text-sky-800">Menunggu approval Admin GA</div>
+                  <div className="text-sm font-medium text-sky-800">Waiting for Approval GA</div>
                   <div className="text-xs text-slate-500">Admin GA menyetujui sekaligus menugaskan kendaraan & driver</div>
                 </li>
               )}
               {b.status === "pending" && (
                 <li>
                   <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-amber-500 bg-white" />
-                  <div className="text-sm font-medium text-amber-800">Menunggu approval Leader</div>
+                  <div className="text-sm font-medium text-amber-800">Waiting for Approval TL</div>
                   <div className="text-xs text-slate-500">{currentApproverName?.name}</div>
                 </li>
               )}
             </ol>
           </Card>
 
-          {b.status === "returned" && (isOwner || isGa) && (
+          {b.status === "returned" && isOps && (
             <Card title="Laporan biaya perjalanan">
               {costs.map((c) => (
                 <div key={c.id} className="mb-3 rounded-lg border border-slate-200 p-3 text-sm">
@@ -175,12 +184,13 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                   {c.reviewNote && <div className="mt-1 text-xs text-red-700">Catatan GA: {c.reviewNote}</div>}
                 </div>
               ))}
-              {!activeCost && <CostForm bookingId={b.id} km={km} />}
+              {!activeCost && isGa && <CostForm bookingId={b.id} km={km} />}
+              {!costs.length && !isGa && <p className="text-sm text-slate-500">Belum ada laporan biaya.</p>}
             </Card>
           )}
 
           {b.status === "returned" && isOwner && b.ratingGa == null && (
-            <Card title="Penilaian perjalanan" className="border-amber-300" >
+            <Card title="Penilaian perjalanan (opsional)">
               <form action={rateBooking} id="rating" className="space-y-3 text-sm">
                 <input type="hidden" name="id" value={b.id} />
                 {b.driverId && <Stars name="ratingDriver" label="Driver" />}
@@ -199,7 +209,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
 
         <div className="space-y-4">
           <Card title="Kendaraan & driver">
-            {vehicle ? (
+            {vehicle && ["assigned", "in_use", "returned"].includes(b.status) ? (
               <div className="space-y-3 text-sm">
                 <div>
                   <div className="text-lg font-semibold text-slate-900">{vehicle.plate}</div>
@@ -215,13 +225,13 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                   <div className="text-xs text-slate-500">Setir sendiri</div>
                 )}
                 {voucher && (isOwner || isGa) && <div className="text-xs text-slate-600">Voucher BBM: <b>{voucher.code}</b> ({rupiah(voucher.amount)})</div>}
-                {km > 0 && <div className="text-xs text-slate-600">Jarak tempuh: <b>{num(km)} km</b></div>}
+                {km > 0 && isOps && <div className="text-xs text-slate-600">Jarak tempuh: <b>{num(km)} km</b></div>}
               </div>
             ) : (
               <p className="text-sm text-slate-500">{["pending", "approved", "revise"].includes(b.status) ? "Belum ditugaskan. Admin GA menentukan kendaraan dan driver saat approval." : "-"}</p>
             )}
           </Card>
-          {checkout && (
+          {checkout && isOps && (
             <Card title="Serah terima">
               <ul className="space-y-3 text-xs text-slate-600">
                 {[checkout, checkin].filter(Boolean).map((x) => (
@@ -242,11 +252,21 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             </Card>
           )}
           {canCancel && (
-            <Card title="Batalkan booking">
+            <Card title="Batalkan booking (Admin GA)">
               <form action={cancelBooking} className="space-y-2">
                 <input type="hidden" name="id" value={b.id} />
-                <input name="reason" required placeholder="Alasan pembatalan" className={input} />
-                <button className={btn.danger}>Batalkan</button>
+                <input name="reason" required defaultValue={b.cancelRequestNote ? `Permintaan pemohon: ${b.cancelRequestNote}` : ""} placeholder="Alasan pembatalan" className={input} />
+                <button className={btn.danger}>Batalkan booking</button>
+              </form>
+            </Card>
+          )}
+          {canRequestCancel && (
+            <Card title="Tidak jadi berangkat?">
+              <form action={requestCancel} className="space-y-2">
+                <input type="hidden" name="id" value={b.id} />
+                <input name="note" required placeholder="Alasan, mis. rapat dibatalkan" className={input} />
+                <button className={btn.secondary}>Minta pembatalan ke Admin GA</button>
+                <p className="text-xs text-slate-500">Pembatalan dilakukan oleh Admin GA.</p>
               </form>
             </Card>
           )}

@@ -238,3 +238,11 @@ export async function dailyReminders(user: { id: number; roles: string[] }, sett
   }
   if (out.length) await db.insert(s.notifications).values(out);
 }
+
+/** Who may do check-out/check-in: Admin GA, the assigned driver, or the requester when self-driving */
+export function canHandleHandover(
+  user: { id: number; roles: string[]; driverId: number | null },
+  b: { requesterId: number; driverId: number | null; driveMode: string }
+) {
+  return user.roles.includes("admin_ga") || (!!user.driverId && user.driverId === b.driverId) || (b.requesterId === user.id && b.driveMode === "self_drive");
+}

@@ -3,12 +3,12 @@ import { and, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizz
 import { requireUser } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { PageHeader, Table, td, StatusBadge, btn, Pager, input } from "@/components/ui";
-import { fmtDateTime, TRAVEL_LABEL, STATUS_LABEL, fromJkt, addDays } from "@/lib/format";
+import { fmtDateTime, TRAVEL_LABEL, STATUS_LABEL, USER_STATUS_SETS, fromJkt, addDays } from "@/lib/format";
 import { bookingDisplayStatus } from "@/lib/domain";
 
 export const metadata = { title: "Booking saya" };
 const ACTIVE = ["pending", "revise", "approved", "assigned", "in_use"];
-const STATUS_OPTS = ["pending", "approved", "revise", "assigned", "in_use", "overdue", "returned", "rejected", "cancelled"];
+const STATUS_OPTS = ["wait_tl", "wait_ga", "approved_u", "rejected_u"];
 
 type SP = { q?: string; status?: string; dari?: string; sampai?: string; page?: string };
 
@@ -26,9 +26,7 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
   if (q) conds.push(or(ilike(s.bookings.code, `%${q}%`), ilike(s.bookings.destination, `%${q}%`), ilike(s.bookings.purpose, `%${q}%`)));
   const st = sp.status || "";
   if (st === "aktif") conds.push(inArray(s.bookings.status, ACTIVE));
-  else if (st === "overdue") conds.push(and(eq(s.bookings.status, "in_use"), lt(s.bookings.endAt, now)));
-  else if (st === "in_use") conds.push(and(eq(s.bookings.status, "in_use"), gte(s.bookings.endAt, now)));
-  else if (st) conds.push(eq(s.bookings.status, st));
+  else if (USER_STATUS_SETS[st]) conds.push(inArray(s.bookings.status, USER_STATUS_SETS[st]));
   if (isDate(sp.dari)) conds.push(gte(s.bookings.startAt, fromJkt(sp.dari!)));
   if (isDate(sp.sampai)) conds.push(lt(s.bookings.startAt, fromJkt(addDays(sp.sampai!, 1))));
   const cond = and(...conds);
@@ -60,7 +58,7 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
           <span className="mb-1 block text-xs font-bold text-slate-600">Status</span>
           <select name="status" defaultValue={st} className={input}>
             <option value="">Semua status</option>
-            <option value="aktif">Semua yang aktif</option>
+            <option value="aktif">Belum selesai</option>
             {STATUS_OPTS.map((k) => (
               <option key={k} value={k}>{STATUS_LABEL[k]}</option>
             ))}

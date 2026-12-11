@@ -40,7 +40,11 @@ export async function assignBooking(fd: FormData) {
     .where(eq(s.bookings.id, id));
   await db.insert(s.approvals).values({ bookingId: id, level: 2, approverId: user.id, decision: "approved", note: note || (carpoolWith ? `Digabung dengan ${partner?.code}` : "") });
   const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, vehicleId));
-  await notify([b.requesterId], "Disetujui Admin GA, kendaraan sudah ditugaskan", `${b.code} · ${veh.plate} · ${fmtDateTime(b.startAt)}`, `/booking/${id}`);
+  if (driverId) {
+    const du = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.driverId, driverId));
+    await notify(du.map((x) => x.id), "Tugas baru", `${b.code} · ${veh.plate} · ${b.destination} · ${fmtDateTime(b.startAt)}`, `/booking/${id}`);
+  }
+  await notify([b.requesterId], "Booking Approved · kendaraan & driver sudah ditugaskan", `${b.code} · ${veh.plate} · ${fmtDateTime(b.startAt)}`, `/booking/${id}`);
   revalidatePath("/", "layout");
   redirect(`/penugasan?ok=${encodeURIComponent(b.code + " disetujui dan ditugaskan")}`);
 }
@@ -50,17 +54,16 @@ export async function gaDecline(fd: FormData) {
   const user = await requireRole("admin_ga");
   const db = await getDb();
   const id = Number(fd.get("id"));
-  const decision = String(fd.get("decision"));
   const note = String(fd.get("note") || "").trim();
-  if (note.length < 3) redirect(`/penugasan/${id}?err=${encodeURIComponent("Catatan wajib diisi saat menolak atau meminta revisi.")}`);
+  if (note.length < 3) redirect(`/penugasan/${id}?err=${encodeURIComponent("Alasan wajib diisi saat menolak.")}`);
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
   if (!b || b.status !== "approved") redirect("/penugasan");
-  await db.insert(s.approvals).values({ bookingId: id, level: 2, approverId: user.id, decision: decision === "revise" ? "revise" : "rejected", note });
+  await db.insert(s.approvals).values({ bookingId: id, level: 2, approverId: user.id, decision: "rejected", note });
   await db
     .update(s.bookings)
-    .set(decision === "revise" ? { status: "revise", currentLevel: 1, updatedAt: new Date() } : { status: "rejected", currentLevel: 2, updatedAt: new Date() })
+    .set({ status: "rejected", currentLevel: 2, updatedAt: new Date() })
     .where(eq(s.bookings.id, id));
-  await notify([b.requesterId], decision === "revise" ? "Admin GA meminta revisi booking" : "Booking ditolak Admin GA", `${b.code} · ${note}`, `/booking/${id}`);
+  await notify([b.requesterId], "Booking Rejected oleh Admin GA", `${b.code} · ${note}`, `/booking/${id}`);
   revalidatePath("/", "layout");
-  redirect(`/penugasan?ok=${encodeURIComponent(b.code + (decision === "revise" ? " dikembalikan untuk revisi" : " ditolak"))}`);
+  redirect(`/penugasan?ok=${encodeURIComponent(b.code + " ditolak")}`);
 }

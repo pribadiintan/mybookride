@@ -31,7 +31,7 @@ export default async function Handover({ searchParams }: { searchParams: Promise
   }
   return (
     <>
-      <PageHeader title="Serah terima kendaraan" subtitle="Scan QR yang tertempel di kendaraan dengan kamera HP, atau cari plat nomor di bawah. Status 'Sedang dipakai' dan 'Selesai' baru berubah setelah konfirmasi di sini." />
+      <PageHeader title="Serah terima kendaraan" subtitle="Check-out dan check-in dilakukan driver (atau pemohon yang setir sendiri) dengan scan QR di kendaraan. Di sini Admin GA memantau dan bisa melakukannya manual bila diperlukan." />
       {sp.ok && <div className="mb-4"><Alert tone="emerald">{sp.code}: {sp.ok === "checkout" ? "kendaraan tercatat keluar" : "kendaraan tercatat kembali"}.</Alert></div>}
       <form className="mb-5 flex max-w-md gap-2">
         <input name="q" defaultValue={sp.q} placeholder="Plat nomor atau kode QR, mis. B 1234 ABC" className={input} />

@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   operatingEnd: "21:00",
   maxPassengers: 7,
   minLeadHours: 2,
-  requireRating: true,
+  requireRating: false,
   blockExpiredDocs: true,
   staleApprovalDays: 3,
   docReminderDays: 30,

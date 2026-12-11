@@ -186,9 +186,8 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
           </Card>
           <Card title="Tidak disetujui?">
             <div className="space-y-2">
-              <input form="decline" name="note" placeholder="Catatan untuk pemohon (wajib)" className={input} />
+              <input form="decline" name="note" placeholder="Alasan penolakan (wajib)" className={input} />
               <div className="flex gap-2">
-                <button form="decline" name="decision" value="revise" className={btn.warn}>Minta revisi</button>
                 <button form="decline" name="decision" value="rejected" className={btn.danger}>Tolak</button>
               </div>
             </div>

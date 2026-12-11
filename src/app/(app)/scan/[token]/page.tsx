@@ -4,7 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { requireUser, hasRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { getSettings } from "@/lib/settings";
-import { docFlags, fleetSnapshot } from "@/lib/domain";
+import { docFlags, fleetSnapshot, canHandleHandover } from "@/lib/domain";
 import { Card, PageHeader, Badge, btn, input, Alert, Field } from "@/components/ui";
 import { fmtDateTime, fmtDate, num } from "@/lib/format";
 import { handover } from "../../serah-terima/actions";
@@ -23,26 +23,26 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
   const snap = await fleetSnapshot();
   const st = snap.vStates.find((x) => x.v.id === v.id)!.st;
   const isGa = hasRole(user, "admin_ga");
-  const bookings = await db
+  const all = await db
     .select({ b: s.bookings, name: s.users.name, driver: s.drivers.name, driverPhone: s.drivers.phone })
     .from(s.bookings)
     .innerJoin(s.users, eq(s.users.id, s.bookings.requesterId))
     .leftJoin(s.drivers, eq(s.drivers.id, s.bookings.driverId))
     .where(and(eq(s.bookings.vehicleId, v.id), inArray(s.bookings.status, ["assigned", "in_use"])))
     .orderBy(s.bookings.startAt);
+  const bookings = all.filter(({ b }) => canHandleHandover(user, b));
   const flags = docFlags(v, settings.docReminderDays).filter((f) => f.state !== "ok");
   const now = new Date();
   return (
     <>
-      <PageHeader title={`${v.plate}`} subtitle={`${v.brand} ${v.model} · ${v.color} · ${v.pool}`} actions={<Link href="/serah-terima" className={btn.secondary}>Kembali</Link>} />
+      <PageHeader title={`${v.plate}`} subtitle={`${v.brand} ${v.model} · ${v.color} · ${v.pool}`} actions={<Link href={isGa ? "/serah-terima" : user.driverId ? "/tugas" : "/booking"} className={btn.secondary}>Kembali</Link>} />
       {sp.err && <div className="mb-4"><Alert tone="red">{sp.err}</Alert></div>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge tone={st.code === "available" ? "emerald" : st.code === "in_use" ? (st.overdue ? "red" : "indigo") : "amber"}>{st.label}</Badge>
         <span className="text-sm text-slate-600">Odometer tercatat: <b>{num(v.odometer)} km</b></span>
         {flags.map((f) => <Badge key={f.key} tone={f.state === "expired" ? "red" : "amber"}>{f.label.split(" (")[0]} {f.date ? fmtDate(f.date) : ""}</Badge>)}
       </div>
-      {!isGa && <Alert tone="sky">Serah terima hanya bisa dikonfirmasi oleh Admin GA. Halaman ini menampilkan status kendaraan.</Alert>}
-      {bookings.length === 0 && <Card><p className="text-sm text-slate-500">Tidak ada booking aktif untuk kendaraan ini.</p></Card>}
+      {bookings.length === 0 && <Card><p className="text-sm text-slate-500">{isGa ? "Tidak ada booking aktif untuk kendaraan ini." : "Tidak ada tugas Anda untuk kendaraan ini. Check-out/check-in hanya bisa dilakukan oleh driver yang ditugaskan, pemohon yang setir sendiri, atau Admin GA."}</p></Card>}
       <div className="grid gap-4 lg:grid-cols-2">
         {bookings.map(({ b, name, driver, driverPhone }) => {
           const type = b.status === "assigned" ? "checkout" : "checkin";
@@ -54,7 +54,7 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
                 {b.status === "in_use" && b.endAt < now && <><br /><Badge tone="red">Terlambat kembali</Badge></>}
                 <br />Driver: {driver ? `${driver} (${driverPhone})` : "setir sendiri"}
               </p>
-              {isGa && (
+              {(
                 <form action={handover} className="grid gap-3 sm:grid-cols-2">
                   <input type="hidden" name="bookingId" value={b.id} />
                   <input type="hidden" name="type" value={type} />
@@ -72,6 +72,17 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
                   </Field>
                   <Field label="Catatan"><input name="note" className={input} /></Field>
                   <Field label="Foto kendaraan (opsional)" className="sm:col-span-2"><PhotoInput /></Field>
+                  {type === "checkin" && (
+                    <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-3">
+                      <legend className="px-1 text-sm font-bold text-slate-700">Biaya perjalanan (isi sesuai struk)</legend>
+                      <Field label="BBM (Rp)"><input name="fuel" type="number" min={0} className={input} /></Field>
+                      <Field label="Liter BBM"><input name="fuelLiters" type="number" step="0.1" min={0} className={input} /></Field>
+                      <Field label="Tol (Rp)"><input name="toll" type="number" min={0} className={input} /></Field>
+                      <Field label="Parkir (Rp)"><input name="parking" type="number" min={0} className={input} /></Field>
+                      <Field label="Lain-lain (Rp)"><input name="other" type="number" min={0} className={input} /></Field>
+                      <Field label="Catatan biaya"><input name="costNote" className={input} /></Field>
+                    </fieldset>
+                  )}
                   <button className={`${btn.primary} sm:col-span-2`}>{type === "checkout" ? "Konfirmasi kendaraan keluar" : "Konfirmasi kendaraan kembali"}</button>
                 </form>
               )}

@@ -17,6 +17,7 @@ export default async function UserEdit({ params, searchParams }: { params: Promi
   const [u] = isNew ? [undefined] : await db.select().from(s.users).where(eq(s.users.id, Number(id)));
   if (!isNew && !u) notFound();
   const divs = await db.select().from(s.divisions).orderBy(s.divisions.code);
+  const drivers = await db.select({ id: s.drivers.id, name: s.drivers.name, empNo: s.drivers.empNo }).from(s.drivers).orderBy(s.drivers.name);
   const priv = canSeePrivate(me);
   const isSuper = me.roles.includes("admin_ga");
   return (
@@ -53,6 +54,14 @@ export default async function UserEdit({ params, searchParams }: { params: Promi
               ))}
             </div>
           </fieldset>
+          {isSuper && (
+            <Field label="Tautkan ke data driver (untuk peran Driver)" className="sm:col-span-2">
+              <select name="driverId" defaultValue={u?.driverId ?? ""} className={input}>
+                <option value="">-</option>
+                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.empNo}</option>)}
+              </select>
+            </Field>
+          )}
           <div className="sm:col-span-2"><button className={btn.primary}>Simpan</button></div>
         </form>
       </Card>

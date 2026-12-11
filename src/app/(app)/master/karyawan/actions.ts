@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireRole, canSeePrivate } from "@/lib/auth";
 
-const ROLES = ["pemohon", "leader", "admin_ga"];
+const ROLES = ["pemohon", "leader", "admin_ga", "driver"];
 
 export async function saveUser(fd: FormData) {
   const me = await requireRole("admin_ga");
@@ -22,6 +22,7 @@ export async function saveUser(fd: FormData) {
   };
   if (canSeePrivate(me)) { v.phone = String(fd.get("phone") || ""); v.licenseNo = String(fd.get("licenseNo") || ""); }
   if (roles) v.roles = roles.length ? roles : ["pemohon"];
+  if (roles) v.driverId = roles.includes("driver") ? Number(fd.get("driverId")) || null : null;
   const pw = String(fd.get("password") || "");
   if (pw) v.passwordHash = await bcrypt.hash(pw, 8);
   try {

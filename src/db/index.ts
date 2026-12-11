@@ -56,6 +56,13 @@ export async function migrate(db: DB) {
       if (!/already exists/i.test(msg)) throw e;
     }
   }
+  // columns added after the first release (tables may already exist)
+  for (const st of [
+    `ALTER TABLE "mbr"."users" ADD COLUMN IF NOT EXISTS "driver_id" integer`,
+    `ALTER TABLE "mbr"."bookings" ADD COLUMN IF NOT EXISTS "cancel_requested_at" timestamp with time zone`,
+    `ALTER TABLE "mbr"."bookings" ADD COLUMN IF NOT EXISTS "cancel_request_note" text DEFAULT '' NOT NULL`,
+  ])
+    await db.execute(sql.raw(st));
 }
 
 export { schema };

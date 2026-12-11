@@ -206,6 +206,21 @@ export async function seed(db: DB, now = new Date()) {
     });
   }
   await db.insert(s.drivers).values(drivers);
+  // login accounts for drivers (role Driver); driver@mybookride.test is the demo account
+  const driverUsers = drivers.map((d, i) => ({
+    id: users.length + 1 + i,
+    empNo: d.empNo,
+    name: d.name,
+    email: i === 0 ? "driver@mybookride.test" : `${d.empNo.toLowerCase()}@mybookride.test`,
+    phone: d.phone,
+    passwordHash: hash,
+    roles: ["driver"],
+    divisionId: 5,
+    position: "Driver",
+    driverId: d.id,
+    active: d.active ?? true,
+  }));
+  await db.insert(s.users).values(driverUsers);
   await db.insert(s.driverLeaves).values([
     { driverId: 2, startDate: addDays(today, -1), endDate: addDays(today, 2), reason: "Cuti tahunan" },
     { driverId: 17, startDate: today, endDate: today, reason: "Sakit" },
@@ -313,7 +328,8 @@ export async function seed(db: DB, now = new Date()) {
     }
     return activeVehicles.find((v) => (v.seats as number) >= pax && free(busyV, v.id, a, b));
   };
-  const pickDriver = (a: number, b: number) => {
+  const pickDriver = (a: number, b: number, pref?: number) => {
+    if (pref && free(busyD, pref, a, b)) return drivers[pref - 1];
     for (let k = 0; k < 30; k++) {
       const d = pick(activeDrivers);
       if (free(busyD, d.id, a, b)) return d;
@@ -324,7 +340,7 @@ export async function seed(db: DB, now = new Date()) {
   const makeBooking = (opts: {
     start: Date; end: Date; status: string; requester?: U; level?: number; createdAt?: Date;
     dest?: [string, number, number]; withHandover?: "out" | "both"; cost?: "approved" | "pending" | "rejected" | "none";
-    rated?: boolean; assign?: boolean; driveMode?: string; pax?: number; purpose?: string;
+    rated?: boolean; assign?: boolean; driveMode?: string; pax?: number; purpose?: string; driverPref?: number; cancelNote?: string;
   }) => {
     const u = opts.requester || pick(requesters);
     const dest = opts.dest || pick(DESTS);
@@ -333,7 +349,7 @@ export async function seed(db: DB, now = new Date()) {
     const driveMode = opts.driveMode || (u.selfDriveAllowed && r() < 0.3 ? "self_drive" : "with_driver");
     const pax = opts.pax || weighted([5, 3, 2, 1, 0.5, 0.3, 0.2]) + 1;
     const multi = b - a > 20 * hourMs;
-    const createdAt = opts.createdAt || new Date(a - between(1, 6) * 24 * hourMs - between(0, 8) * hourMs);
+    const createdAt = opts.createdAt || new Date(Math.min(a - between(1, 6) * 24 * hourMs - between(0, 8) * hourMs, now.getTime() - between(20, 60) * hourMs));
     const bk: B = {
       id, code: bCode(createdAt), requesterId: u.id, divisionId: u.divisionId as number, passengers: pax, driveMode,
       travelType: pick(["round_trip", "round_trip", "round_trip", "one_way"]),
@@ -347,19 +363,19 @@ export async function seed(db: DB, now = new Date()) {
       occupy(busyV, v.id, a, b);
       bk.vehicleId = v.id;
       if (driveMode === "with_driver") {
-        const d = pickDriver(a, b);
+        const d = pickDriver(a, b, opts.driverPref);
         if (!d) return null;
         occupy(busyD, d.id, a, b);
         bk.driverId = d.id;
       }
       bk.assignedById = pick(adminGa);
-      bk.assignedAt = new Date(Math.min(a - 2 * hourMs, createdAt.getTime() + between(3, 30) * hourMs));
+      bk.assignedAt = new Date(Math.min(a - 2 * hourMs, createdAt.getTime() + between(3, 30) * hourMs, now.getTime() - between(1, 5) * hourMs));
       bk.voucherId = newVoucher(jktDate(opts.start), true, id, opts.start);
     }
     // approvals
     const div = bk.divisionId;
     const lv = (l: number) => matrix.find((x) => x.divisionId === div && x.level === l)!.approverId;
-    const appTime = (k: number) => new Date(createdAt.getTime() + k * between(1, 10) * hourMs);
+    const appTime = (k: number) => new Date(Math.min(createdAt.getTime() + k * between(1, 10) * hourMs, (bk.assignedAt?.getTime() ?? now.getTime()) - (3 - k) * 30 * 60000));
     if (["approved", "assigned", "in_use", "returned"].includes(opts.status) || opts.status === "cancelled") {
       approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
     }
@@ -375,6 +391,7 @@ export async function seed(db: DB, now = new Date()) {
     if (opts.status === "revise") {
       approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "revise", note: pick(["Mohon lengkapi tujuan dan nama klien", "Jumlah penumpang tidak sesuai, mohon diperbaiki", "Jam kembali terlalu malam, mohon disesuaikan"]), decidedAt: appTime(1) });
     }
+    if (opts.cancelNote) { bk.cancelRequestedAt = new Date(createdAt.getTime() + 20 * hourMs); bk.cancelRequestNote = opts.cancelNote; }
     if (opts.status === "cancelled") bk.cancelReason = pick(["Rapat dibatalkan klien", "Berangkat bersama tim lain", "Diganti rapat daring"]);
     // handovers & costs
     if (bk.vehicleId && (opts.withHandover || opts.status === "returned" || opts.status === "in_use")) {
@@ -438,15 +455,25 @@ export async function seed(db: DB, now = new Date()) {
   for (let k = 0; k < 14; k++) {
     const overdue = k < 5;
     const start = new Date(nowMs - between(2, overdue ? 26 : 5) * hourMs);
-    const end = overdue ? new Date(nowMs - between(1, 18) * hourMs) : new Date(nowMs + between(1, 7) * hourMs);
-    makeBooking({ start, end: end > start ? end : new Date(start.getTime() + 2 * hourMs), status: "in_use", requester: k === 6 ? users[demoRequester - 1] : undefined });
+    const end = k === 8 ? new Date(nowMs + hourMs) : overdue ? new Date(nowMs - between(1, 18) * hourMs) : new Date(nowMs + between(1, 7) * hourMs);
+    makeBooking({ start, end: end > start ? end : new Date(start.getTime() + 2 * hourMs), status: "in_use", requester: k === 6 ? users[demoRequester - 1] : undefined, driverPref: k === 8 ? 1 : undefined, driveMode: k === 8 ? "with_driver" : undefined });
   }
   // assigned upcoming
   for (let k = 0; k < 20; k++) {
     const date = addDays(today, k < 6 ? 0 : between(1, 6));
     const h = k < 6 ? Math.min(20, curH + between(1, 3)) : between(6, 14);
     const start = timeOn(date, h, pick([0, 30]));
-    makeBooking({ start, end: new Date(start.getTime() + between(2, 8) * hourMs), status: "assigned", requester: k === 7 ? users[demoRequester - 1] : undefined });
+    makeBooking({ start, end: new Date(start.getTime() + between(2, 8) * hourMs), status: "assigned", requester: k === 7 ? users[demoRequester - 1] : undefined, driverPref: [0, 1, 6, 8].includes(k) ? 1 : undefined, driveMode: [0, 1, 6, 8].includes(k) ? "with_driver" : undefined, cancelNote: k === 3 || k === 10 ? "Rapat dipindah ke daring" : undefined });
+  }
+  // demo driver: one trip later today to check out
+  {
+    const st = new Date(Math.ceil((nowMs + 2 * hourMs) / (30 * 60000)) * 30 * 60000);
+    makeBooking({ start: st, end: new Date(st.getTime() + 3 * hourMs), status: "assigned", driverPref: 1, driveMode: "with_driver", dest: DESTS[5], purpose: "Antar tim legal ke kantor klien" });
+  }
+  // demo user: an approved self-drive trip tomorrow (so the user can try scanning the car QR)
+  {
+    const st = timeOn(addDays(today, 1), 9);
+    makeBooking({ start: st, end: new Date(st.getTime() + 5 * hourMs), status: "assigned", requester: users[demoRequester - 1], driveMode: "self_drive", pax: 2, dest: DESTS[1], purpose: "Rapat progres dengan konsultan pengawas" });
   }
   // approved, waiting assignment (with carpool cluster)
   const carpoolDate = addDays(today, 1);
@@ -475,7 +502,7 @@ export async function seed(db: DB, now = new Date()) {
   }
   for (let k = 0; k < 4; k++) {
     const start = timeOn(addDays(today, between(2, 7)), between(7, 12));
-    makeBooking({ start, end: new Date(start.getTime() + 5 * hourMs), status: "revise", requester: k === 0 ? users[demoRequester - 1] : undefined, createdAt: new Date(nowMs - between(10, 60) * hourMs) });
+    makeBooking({ start, end: new Date(start.getTime() + 5 * hourMs), status: "rejected", requester: k === 0 ? users[demoRequester - 1] : undefined, createdAt: new Date(nowMs - between(10, 60) * hourMs) });
   }
   for (let k = 0; k < 4; k++) {
     const start = timeOn(addDays(today, between(1, 7)), between(7, 12));

@@ -3,11 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
-import { requireRole } from "@/lib/auth";
-import { notify } from "@/lib/domain";
+import { requireUser } from "@/lib/auth";
+import { notify, adminGaIds } from "@/lib/domain";
+import { canHandleHandover } from "@/lib/domain";
 
 export async function handover(fd: FormData) {
-  const user = await requireRole("admin_ga");
+  const user = await requireUser();
   const db = await getDb();
   const id = Number(fd.get("bookingId"));
   const type = String(fd.get("type"));
@@ -20,6 +21,7 @@ export async function handover(fd: FormData) {
   const back = (m: string) => redirect(`/scan/${token}?err=${encodeURIComponent(m)}`);
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
   if (!b || !b.vehicleId) back("Booking tidak ditemukan.");
+  if (!canHandleHandover(user, b)) back("Anda tidak ditugaskan untuk booking ini.");
   const [v] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId!));
   if (v.qrToken !== token) back("QR tidak cocok dengan kendaraan booking ini.");
   if (odometer < v.odometer) back(`Odometer tidak boleh lebih kecil dari catatan terakhir (${v.odometer.toLocaleString("id-ID")} km).`);
@@ -32,14 +34,22 @@ export async function handover(fd: FormData) {
     await db.insert(s.handovers).values({ bookingId: id, type, odometer, fuelLevel, condition, note, photo, confirmedById: user.id });
     await db.update(s.bookings).set({ status: "in_use", updatedAt: new Date() }).where(eq(s.bookings.id, id));
     await db.update(s.vehicles).set({ odometer }).where(eq(s.vehicles.id, v.id));
-    await notify([b.requesterId], "Kendaraan sudah diserahkan", `${b.code} · ${v.plate} · selamat jalan`, `/booking/${id}`);
   } else {
     if (b.status !== "in_use") back("Booking tidak sedang dipakai.");
     await db.insert(s.handovers).values({ bookingId: id, type: "checkin", odometer, fuelLevel, condition, note, photo, confirmedById: user.id });
     await db.update(s.bookings).set({ status: "returned", updatedAt: new Date() }).where(eq(s.bookings.id, id));
     await db.update(s.vehicles).set({ odometer }).where(eq(s.vehicles.id, v.id));
-    await notify([b.requesterId], "Perjalanan selesai: kirim laporan biaya & penilaian", `${b.code} · ${v.plate}`, `/booking/${id}`);
+    // trip costs are reported by whoever returns the vehicle (driver, or the requester when self-driving)
+    const n = (k: string) => Math.max(0, Math.round(Number(String(fd.get(k) || "0").replace(/[^\d.]/g, "")) || 0));
+    const fuelLiters = Math.max(0, Number(fd.get("fuelLiters") || 0));
+    if (n("fuel") + n("toll") + n("parking") + n("other") > 0) {
+      await db.insert(s.tripCosts).values({ bookingId: id, fuel: n("fuel"), fuelLiters, toll: n("toll"), parking: n("parking"), other: n("other"), note: String(fd.get("costNote") || ""), submittedById: user.id });
+      if (!user.roles.includes("admin_ga")) await notify(await adminGaIds(), "Laporan biaya perjalanan baru", `${b.code} · ${v.plate}`, `/biaya`);
+    }
+    await notify([b.requesterId], "Perjalanan selesai · beri penilaian (opsional)", `${b.code} · ${v.plate}`, `/booking/${id}#rating`);
   }
   revalidatePath("/", "layout");
-  redirect(`/serah-terima?ok=${type}&code=${b.code}`);
+  if (user.roles.includes("admin_ga")) redirect(`/serah-terima?ok=${type}&code=${b.code}`);
+  if (user.driverId && user.driverId === b.driverId) redirect(`/tugas?ok=${type}&code=${b.code}`);
+  redirect(`/booking/${id}?ok=${type}`);
 }

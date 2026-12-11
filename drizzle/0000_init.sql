@@ -39,6 +39,8 @@ CREATE TABLE "mbr"."bookings" (
 	"assigned_at" timestamp with time zone,
 	"assign_note" text DEFAULT '' NOT NULL,
 	"cancel_reason" text DEFAULT '' NOT NULL,
+	"cancel_requested_at" timestamp with time zone,
+	"cancel_request_note" text DEFAULT '' NOT NULL,
 	"rating_driver" integer,
 	"rating_ga" integer,
 	"rating_note" text DEFAULT '' NOT NULL,
@@ -166,6 +168,7 @@ CREATE TABLE "mbr"."users" (
 	"position" text DEFAULT 'Staf' NOT NULL,
 	"license_no" text DEFAULT '' NOT NULL,
 	"self_drive_allowed" boolean DEFAULT false NOT NULL,
+	"driver_id" integer,
 	"active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_email_unique" UNIQUE("email")

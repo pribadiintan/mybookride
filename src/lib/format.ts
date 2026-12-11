@@ -53,17 +53,25 @@ export function maskId(p: string) {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  pending: "Menunggu approval Leader",
+  wait_tl: "Waiting for Approval TL",
+  wait_ga: "Waiting for Approval GA",
+  approved_u: "Approved",
+  rejected_u: "Rejected",
+  pending: "Waiting for Approval TL",
   revise: "Perlu revisi",
-  rejected: "Ditolak",
-  approved: "Menunggu approval Admin GA",
-  assigned: "Dijadwalkan",
-  in_use: "Sedang dipakai",
+  rejected: "Rejected",
+  approved: "Waiting for Approval GA",
+  assigned: "Belum diambil",
+  in_use: "Sedang jalan",
   overdue: "Terlambat kembali",
   returned: "Selesai",
-  cancelled: "Dibatalkan",
+  cancelled: "Dibatalkan GA",
 };
 export const STATUS_TONE: Record<string, string> = {
+  wait_tl: "amber",
+  wait_ga: "sky",
+  approved_u: "emerald",
+  rejected_u: "red",
   pending: "amber",
   revise: "orange",
   rejected: "red",
@@ -84,8 +92,24 @@ export const ROLE_LABEL: Record<string, string> = {
   pemohon: "User",
   leader: "Leader",
   admin_ga: "Admin GA",
+  driver: "Driver",
 };
-export const roleName = (roles: string[]) => (roles.includes("admin_ga") ? "Admin GA" : roles.includes("leader") ? "Leader" : "User");
+export const roleName = (roles: string[]) =>
+  roles.includes("admin_ga") ? "Admin GA" : roles.includes("leader") ? "Leader" : roles.includes("driver") ? "Driver" : "User";
+
+/** The 4 statuses User & Leader see. Operational detail (on the road, late, done) is for Admin GA and drivers. */
+export function userStatus(status: string): "wait_tl" | "wait_ga" | "approved_u" | "rejected_u" {
+  if (status === "pending" || status === "revise") return "wait_tl";
+  if (status === "approved") return "wait_ga";
+  if (status === "rejected" || status === "cancelled") return "rejected_u";
+  return "approved_u";
+}
+export const USER_STATUS_SETS: Record<string, string[]> = {
+  wait_tl: ["pending", "revise"],
+  wait_ga: ["approved"],
+  approved_u: ["assigned", "in_use", "returned"],
+  rejected_u: ["rejected", "cancelled"],
+};
 export const SHIFT_LABEL: Record<string, string> = {
   pagi: "Pagi (06.00–15.00)",
   siang: "Siang (11.00–20.00)",
