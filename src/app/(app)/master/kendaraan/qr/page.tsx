@@ -26,7 +26,7 @@ export default async function QrSheet({ searchParams }: { searchParams: Promise<
           <div key={v.id} className="break-inside-avoid rounded-lg border border-slate-300 bg-white p-2 text-center">
             <img src={qrs[i]} alt={v.plate} className="mx-auto h-28 w-28" />
             <div className="text-sm font-semibold">{v.plate}</div>
-            <div className="text-[10px] text-slate-500">MyBookRide · scan untuk serah terima</div>
+            <div className="text-[10px] text-slate-500">Remala Book Ride · scan untuk serah terima</div>
           </div>
         ))}
       </div>

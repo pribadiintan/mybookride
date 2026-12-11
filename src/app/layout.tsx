@@ -5,7 +5,7 @@ import "@fontsource/lato/900.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "MyBookRide", template: "%s · MyBookRide" },
+  title: { default: "Remala Book Ride", template: "%s · Remala Book Ride" },
   description: "Booking dan pengelolaan kendaraan operasional: siapa memakai apa, sampai kapan, dan berapa biayanya.",
 };
 export const viewport: Viewport = { themeColor: "#095591" };

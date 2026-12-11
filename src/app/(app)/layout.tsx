@@ -64,7 +64,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="no-print fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 lg:px-6">
         <div className="flex items-center gap-3">
           <SideNav items={items} profile={{ name: user.name, empNo: user.empNo, email: user.email, division: div ? div.name : "-", role: roleName(user.roles) }} />
-          <Link href="/" aria-label="Beranda MyBookRide"><Logo /></Link>
+          <Link href="/" aria-label="Beranda Remala Book Ride"><Logo /></Link>
         </div>
         <div className="flex items-center gap-2 text-sm">
           <Link href="/notifikasi" className="relative grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label={`Notifikasi${unread ? `, ${unread} belum dibaca` : ""}`}>

@@ -1,4 +1,4 @@
-/* Dummy data generator for MyBookRide. All names, plates and numbers are fictional. */
+/* Dummy data generator for Remala Book Ride. All names, plates and numbers are fictional. */
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import type { DB } from "./index";

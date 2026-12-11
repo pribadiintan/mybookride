@@ -18,6 +18,6 @@ export async function GET(req: Request) {
   };
   const csv = "﻿" + [r.head, ...r.rows].map((row) => row.map(esc).join(",")).join("\n");
   return new Response(csv, {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="mybookride-${type}-${from}_sd_${to}.csv"` },
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="remala-book-ride-${type}-${from}_sd_${to}.csv"` },
   });
 }

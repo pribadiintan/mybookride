@@ -68,7 +68,7 @@ export default async function Spk({ params }: { params: Promise<{ id: string }> 
           </div>
         ))}
       </div>
-      <p className="mt-8 text-[11px] text-slate-400">Diterbitkan {fmtDateTime(b.assignedAt)} melalui MyBookRide. Dokumen demo dengan data fiktif.</p>
+      <p className="mt-8 text-[11px] text-slate-400">Diterbitkan {fmtDateTime(b.assignedAt)} melalui Remala Book Ride. Dokumen demo dengan data fiktif.</p>
       <div className="no-print mt-6"><PrintButton /></div>
     </div>
   );
