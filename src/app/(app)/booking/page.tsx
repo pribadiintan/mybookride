@@ -7,7 +7,6 @@ import { fmtDateTime, TRAVEL_LABEL, STATUS_LABEL, USER_STATUS_SETS, fromJkt, add
 import { bookingDisplayStatus } from "@/lib/domain";
 
 export const metadata = { title: "Booking saya" };
-const ACTIVE = ["pending", "revise", "approved", "assigned", "in_use"];
 const STATUS_OPTS = ["wait_tl", "wait_ga", "approved_u", "rejected_u"];
 
 type SP = { q?: string; status?: string; dari?: string; sampai?: string; page?: string };
@@ -23,10 +22,9 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
 
   const conds: (SQL | undefined)[] = [eq(s.bookings.requesterId, user.id)];
   const q = sp.q?.trim();
-  if (q) conds.push(or(ilike(s.bookings.code, `%${q}%`), ilike(s.bookings.destination, `%${q}%`), ilike(s.bookings.purpose, `%${q}%`)));
+  if (q) conds.push(or(ilike(s.bookings.code, `%${q}%`), ilike(s.bookings.destination, `%${q}%`)));
   const st = sp.status || "";
-  if (st === "aktif") conds.push(inArray(s.bookings.status, ACTIVE));
-  else if (USER_STATUS_SETS[st]) conds.push(inArray(s.bookings.status, USER_STATUS_SETS[st]));
+  if (USER_STATUS_SETS[st]) conds.push(inArray(s.bookings.status, USER_STATUS_SETS[st]));
   if (isDate(sp.dari)) conds.push(gte(s.bookings.startAt, fromJkt(sp.dari!)));
   if (isDate(sp.sampai)) conds.push(lt(s.bookings.startAt, fromJkt(addDays(sp.sampai!, 1))));
   const cond = and(...conds);
@@ -52,13 +50,12 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
       <form action="/booking" className="mb-4 grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(16,24,40,0.06)] sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
         <label className="block">
           <span className="mb-1 block text-xs font-bold text-slate-600">Cari</span>
-          <input name="q" defaultValue={q} placeholder="Kode booking, tujuan, atau keperluan" className={input} />
+          <input name="q" defaultValue={q} placeholder="Kode booking atau tujuan" className={input} />
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-bold text-slate-600">Status</span>
           <select name="status" defaultValue={st} className={input}>
             <option value="">Semua status</option>
-            <option value="aktif">Belum selesai</option>
             {STATUS_OPTS.map((k) => (
               <option key={k} value={k}>{STATUS_LABEL[k]}</option>
             ))}
@@ -78,15 +75,15 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
         </div>
       </form>
       <p className="mb-2 text-sm text-slate-500">{c} booking{filtered ? " sesuai filter" : ""}</p>
-      <Table head={["Kode", "Tujuan", "Waktu", "Jenis", "Kendaraan / driver", "Status"]} empty={!rows.length}>
+      <Table head={["Kode", "Status", "Tujuan", "Waktu", "Jenis", "Kendaraan / driver"]} empty={!rows.length}>
         {rows.map(({ b, plate, driver }) => (
           <tr key={b.id} className="hover:bg-slate-50">
             <td className={td}><Link className="font-bold text-brand-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></td>
-            <td className={td}><div className="max-w-xs truncate">{b.destination}</div><div className="max-w-xs truncate text-xs text-slate-500">{b.purpose}</div></td>
+            <td className={td}><StatusBadge status={bookingDisplayStatus(b, now)} /></td>
+            <td className={td}><div className="max-w-xs truncate">{b.destination}</div></td>
             <td className={`${td} text-xs`}>{fmtDateTime(b.startAt)}<br />s/d {fmtDateTime(b.endAt)}</td>
             <td className={`${td} text-xs`}>{TRAVEL_LABEL[b.travelType] || "Pulang Pergi"} · {b.passengers} org</td>
-            <td className={`${td} text-xs`}>{plate || "-"}{driver ? <><br />{driver}</> : null}</td>
-            <td className={td}><StatusBadge status={bookingDisplayStatus(b, now)} /></td>
+            <td className={`${td} text-xs`}>{["assigned", "in_use", "returned"].includes(b.status) ? <>{plate || "-"}{driver ? <><br />{driver}</> : null}</> : "-"}</td>
           </tr>
         ))}
       </Table>
