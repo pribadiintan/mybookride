@@ -21,11 +21,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   let installed = false;
   let dbError = "";
-  try {
-    installed = await isInstalled(await getDb());
-  } catch (e) {
-    dbError = (e as Error).message;
-  }
+  const noDbOnServer = !!process.env.VERCEL && !process.env.DATABASE_URL && !process.env.POSTGRES_URL;
+  if (noDbOnServer) dbError = "nodb";
+  else
+    try {
+      installed = await isInstalled(await getDb());
+    } catch (e) {
+      console.error("DB connection failed", e);
+      dbError = "conn";
+    }
   if (installed && (await getUser())) redirect("/");
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
@@ -46,7 +50,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="w-full max-w-md">
           <h2 className="text-2xl font-semibold text-slate-900">Masuk</h2>
           {dbError ? (
-            <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">Tidak bisa terhubung ke database: {dbError}</p>
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              {dbError === "nodb" ? (
+                <>
+                  <p className="font-medium">Database belum terhubung.</p>
+                  <p className="mt-1">Di Vercel: project <b>mybookride</b> → <b>Storage</b> → <b>Create Database</b> → <b>Neon</b> → hubungkan ke project ini, lalu redeploy. Setelah itu halaman ini menampilkan tombol untuk menyiapkan data dummy.</p>
+                </>
+              ) : (
+                <p>Database sedang tidak bisa dihubungi. Coba muat ulang halaman dalam beberapa detik.</p>
+              )}
+            </div>
           ) : !installed ? (
             <div className="mt-4 space-y-3">
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
