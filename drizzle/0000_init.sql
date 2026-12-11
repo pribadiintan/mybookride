@@ -117,7 +117,8 @@ CREATE TABLE "mbr"."maintenance" (
 	"odometer" integer,
 	"vendor" text DEFAULT '' NOT NULL,
 	"note" text DEFAULT '' NOT NULL,
-	"status" text DEFAULT 'scheduled' NOT NULL
+	"status" text DEFAULT 'scheduled' NOT NULL,
+	"incident_id" integer
 );
 --> statement-breakpoint
 CREATE TABLE "mbr"."app_meta" (

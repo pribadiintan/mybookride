@@ -36,7 +36,7 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
   const potential = m.reduceSaving + m.fuelWaste + m.carpoolSaving;
   const trendMax = Math.max(1, ...trend.rows.map((t) => t.variable + t.maint + t.fixed));
   const breakdown = [
-    ["BBM", m.fuel], ["Tol", m.toll], ["Parkir", m.parking], ["Lain-lain", m.other], ["Perawatan & perbaikan", m.maintCost], ["Insiden", m.incidentCost], ["Biaya tetap kendaraan (sewa/penyusutan)", m.fixed],
+    ["BBM", m.fuel], ["Tol", m.toll], ["Parkir", m.parking], ["Lain-lain", m.other], ["Perawatan rutin", m.routineMaint], ["Perbaikan dari laporan insiden", m.incidentCost], ["Biaya tetap kendaraan (sewa/penyusutan)", m.fixed],
   ] as [string, number][];
   const bMax = Math.max(...breakdown.map((b) => b[1]));
   const lowPct = settings.lowUtilizationPct;

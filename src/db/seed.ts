@@ -562,6 +562,15 @@ export async function seed(db: DB, now = new Date()) {
       description: pick(["Spion kiri tergores di area parkir proyek", "Ban kempes di jalan tol", "Bumper belakang penyok saat mundur", "Lampu indikator mesin menyala", "Kaca depan retak terkena kerikil", "AC tidak dingin"]),
       repairCost: open ? 0 : between(3, 45) * 100_000, status: open ? "open" : "resolved", resolvedNote: open ? "" : "Sudah diperbaiki di bengkel rekanan",
     });
+    // the repair itself is a maintenance record linked to the incident (single source for cost)
+    const inc = incidents[incidents.length - 1];
+    if (open && k === 0)
+      maint.push({ vehicleId: inc.vehicleId, type: "perbaikan", startDate: today, endDate: addDays(today, 2), cost: between(5, 20) * 100_000, odometer: null, vendor: "Bengkel Mitra Jaya", note: `Perbaikan insiden: ${inc.description}`, status: "in_progress", incidentId: incidents.length });
+    if (!open) {
+      const d = jktDate(new Date(inc.occurredAt!.getTime() + between(1, 3) * 24 * hourMs));
+      const dd = d > today ? today : d;
+      maint.push({ vehicleId: inc.vehicleId, type: "perbaikan", startDate: dd, endDate: dd, cost: inc.repairCost!, odometer: null, vendor: "Bengkel rekanan", note: `Perbaikan insiden: ${inc.description}`, status: "done", incidentId: incidents.length });
+    }
   }
 
   // insert all

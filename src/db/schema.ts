@@ -236,6 +236,7 @@ export const maintenance = mbr.table("maintenance", {
   vendor: text("vendor").notNull().default(""),
   note: text("note").notNull().default(""),
   status: text("status").notNull().default("scheduled"), // scheduled, in_progress, done
+  incidentId: integer("incident_id"), // repair work that comes from an incident report
 });
 
 export const notifications = mbr.table(

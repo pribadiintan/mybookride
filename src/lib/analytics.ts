@@ -61,7 +61,6 @@ export async function managementInsights(range: { from: string; to: string }, se
   const activeV = vehicles.filter((v) => v.active);
   const { bookings, costs, hands, approvals } = await loadPeriod(from, to);
   const maint = await db.select().from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next)));
-  const incidents = await db.select().from(s.incidents).where(and(gte(s.incidents.occurredAt, from), lt(s.incidents.occurredAt, to)));
   const vMap = new Map(vehicles.map((v) => [v.id, v]));
   const costBy = new Map<number, (typeof costs)[number]>();
   costs.forEach((c) => costBy.set(c.bookingId, c));
@@ -101,13 +100,18 @@ export async function managementInsights(range: { from: string; to: string }, se
     }
   }
   const variable = fuel + toll + parking + other;
-  const maintCost = maint.filter((m) => m.type !== "pajak").reduce((a, m) => a + m.cost, 0);
-  const taxCost = maint.filter((m) => m.type === "pajak" || m.type === "kir").reduce((a, m) => a + m.cost, 0);
-  const incidentCost = incidents.reduce((a, i) => a + i.repairCost, 0);
+  // all workshop costs live in maintenance (incl. repairs from incident reports): one source, no double count.
+  // Only work that has started counts as spent; pajak/KIR are statutory fees, reported separately.
+  const spent = maint.filter((m) => m.status !== "scheduled");
+  const workshop = spent.filter((m) => m.type !== "pajak" && m.type !== "kir");
+  const incidentCost = workshop.filter((m) => m.incidentId).reduce((a, m) => a + m.cost, 0);
+  const routineMaint = workshop.filter((m) => !m.incidentId).reduce((a, m) => a + m.cost, 0);
+  const maintCost = routineMaint + incidentCost;
+  const taxCost = spent.filter((m) => m.type === "pajak" || m.type === "kir").reduce((a, m) => a + m.cost, 0);
   // fixed costs and budgets are monthly: prorate to the number of days in the range (up to today)
   const monthFrac = days / 30.44;
   const fixed = Math.round(activeV.reduce((a, v) => a + v.monthlyFixedCost, 0) * monthFrac);
-  const opex = variable + maintCost + incidentCost + fixed;
+  const opex = variable + maintCost + fixed;
   const totalKm = [...kmBy.entries()].filter(([k]) => trips.some((t) => t.id === k)).reduce((a, [, v]) => a + v, 0);
 
   // utilization
@@ -194,7 +198,7 @@ export async function managementInsights(range: { from: string; to: string }, se
   }).length;
 
   // highest maintenance cost per vehicle in the selected range
-  const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next)));
+  const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next), sql`status <> 'scheduled'`));
   const mBy = new Map<number, number>();
   maint6.filter((m) => m.type !== "pajak" && m.type !== "kir").forEach((m) => mBy.set(m.vehicleId, (mBy.get(m.vehicleId) || 0) + m.cost));
   const heavyMaint = [...mBy.entries()]
@@ -248,7 +252,7 @@ export async function managementInsights(range: { from: string; to: string }, se
   if (!insights.length) insights.push({ tone: "emerald", icon: "ok", title: "Semua aman", value: "✓", text: "Tidak ada temuan menonjol untuk periode ini." });
 
   return {
-    ym, days, opex, variable, fuel, toll, parking, other, liters, maintCost, taxCost, incidentCost, fixed, totalKm, costPerKm,
+    ym, days, opex, variable, fuel, toll, parking, other, liters, maintCost, routineMaint, taxCost, incidentCost, fixed, totalKm, costPerKm,
     trips: trips.length, totalBookings: bookings.length, cancelled, rejected, lateReturns, avgApprovalH, stale,
     avgUtil, low, peak, reducible, reduceSaving, util, fuelEff, fuelWaste, dUtil, avgDh, overloaded, underloaded,
     carpoolPairs, carpoolSaving, heavyMaint, divRows, ratingDriver: avg(rd), ratingGa: avg(rg), insights, activeVehicles: activeV.length,
@@ -269,7 +273,7 @@ export async function opexTrend(endYm: string, months = 6) {
         .from(s.tripCosts)
         .innerJoin(s.bookings, eq(s.bookings.id, s.tripCosts.bookingId))
         .where(and(inArray(s.tripCosts.status, ["approved", "pending"]), gte(s.bookings.startAt, from), lt(s.bookings.startAt, to))),
-      db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next), sql`type not in ('pajak','kir')`)),
+      db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next), sql`type not in ('pajak','kir') and status <> 'scheduled'`)),
     ]);
     const now = new Date();
     const frac = to < now ? 1 : Math.max(0, (now.getTime() - from.getTime()) / (to.getTime() - from.getTime()));
@@ -309,7 +313,7 @@ export async function opexSeries(range: { from: string; to: string }) {
             .from(s.tripCosts)
             .innerJoin(s.bookings, eq(s.bookings.id, s.tripCosts.bookingId))
             .where(and(inArray(s.tripCosts.status, ["approved", "pending"]), gte(s.bookings.startAt, from), lt(s.bookings.startAt, to))),
-          db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, b.start), lt(s.maintenance.startDate, b.next), sql`type not in ('pajak','kir')`)),
+          db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, b.start), lt(s.maintenance.startDate, b.next), sql`type not in ('pajak','kir') and status <> 'scheduled'`)),
         ]);
         const effTo = to < now ? to : now;
         const days = Math.max(0, (effTo.getTime() - from.getTime()) / 86400000);

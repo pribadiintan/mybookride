@@ -1,5 +1,5 @@
 {
-  "id": "ff81a411-2533-474c-80da-99ba93b7edd3",
+  "id": "7745fd04-a5d1-4f88-b589-9b07a0f4dead",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -794,6 +794,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'scheduled'"
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

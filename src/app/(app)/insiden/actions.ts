@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireUser, requireRole } from "@/lib/auth";
 import { adminGaIds, notify } from "@/lib/domain";
-import { fromJkt } from "@/lib/format";
+import { fromJkt, jktDate } from "@/lib/format";
 
 export async function reportIncident(fd: FormData) {
   const user = await requireUser();
@@ -26,13 +26,30 @@ export async function reportIncident(fd: FormData) {
   redirect(`/insiden/${row.id}`);
 }
 
+/** Repair work for an incident is a maintenance record, so its cost is counted once (in Perawatan & the dashboard). */
+export async function sendToWorkshop(fd: FormData) {
+  await requireRole("admin_ga");
+  const db = await getDb();
+  const id = Number(fd.get("id"));
+  const [i] = await db.select().from(s.incidents).where(eq(s.incidents.id, id));
+  if (!i) redirect("/insiden");
+  const startDate = String(fd.get("startDate") || "");
+  const endDate = String(fd.get("endDate") || "") || startDate;
+  if (!startDate || endDate < startDate) redirect(`/insiden/${id}?err=1`);
+  await db.insert(s.maintenance).values({
+    vehicleId: i.vehicleId, type: "perbaikan", startDate, endDate, cost: Math.max(0, Number(fd.get("cost") || 0)),
+    vendor: String(fd.get("vendor") || ""), note: `Perbaikan insiden: ${i.description}`, status: startDate <= jktDate() ? "in_progress" : "scheduled", incidentId: id,
+  });
+  revalidatePath("/", "layout");
+  redirect(`/insiden/${id}?ok=bengkel`);
+}
+
+/** Close an incident that needs no workshop repair (no cost). */
 export async function resolveIncident(fd: FormData) {
   await requireRole("admin_ga");
   const db = await getDb();
   const id = Number(fd.get("id"));
-  await db
-    .update(s.incidents)
-    .set({ status: "resolved", repairCost: Math.max(0, Number(fd.get("repairCost") || 0)), resolvedNote: String(fd.get("resolvedNote") || "") })
-    .where(eq(s.incidents.id, id));
+  await db.update(s.incidents).set({ status: "resolved", repairCost: 0, resolvedNote: String(fd.get("resolvedNote") || "Selesai tanpa perbaikan") }).where(eq(s.incidents.id, id));
   revalidatePath("/", "layout");
+  redirect(`/insiden/${id}`);
 }
