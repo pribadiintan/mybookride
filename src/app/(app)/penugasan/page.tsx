@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { eq, inArray, and } from "drizzle-orm";
+import { requireRole } from "@/lib/auth";
+import { getDb, schema as s } from "@/db";
+import { PageHeader, Table, td, Badge, btn, Alert } from "@/components/ui";
+import { fmtDateTime, TRAVEL_LABEL, DRIVE_LABEL } from "@/lib/format";
+import { sameDestination } from "@/lib/assign";
+
+export const metadata = { title: "Penugasan" };
+
+export default async function AssignList({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+  const sp = await searchParams;
+  await requireRole("admin_ga");
+  const db = await getDb();
+  const rows = await db
+    .select({ b: s.bookings, name: s.users.name, div: s.divisions.code })
+    .from(s.bookings)
+    .innerJoin(s.users, eq(s.users.id, s.bookings.requesterId))
+    .innerJoin(s.divisions, eq(s.divisions.id, s.bookings.divisionId))
+    .where(eq(s.bookings.status, "approved"))
+    .orderBy(s.bookings.startAt);
+  const others = await db
+    .select({ id: s.bookings.id, destination: s.bookings.destination, startAt: s.bookings.startAt })
+    .from(s.bookings)
+    .where(and(inArray(s.bookings.status, ["approved", "assigned"])));
+  const carpoolCount = (b: (typeof rows)[number]["b"]) =>
+    others.filter((o) => o.id !== b.id && Math.abs(o.startAt.getTime() - b.startAt.getTime()) <= 90 * 60000 && sameDestination(o.destination, b.destination)).length;
+  return (
+    <>
+      <PageHeader title="Penugasan" subtitle="Booking yang sudah disetujui dan menunggu kendaraan serta driver." />
+      {sp.ok && <div className="mb-4"><Alert tone="emerald">{sp.ok} berhasil ditugaskan. Pemohon sudah diberi notifikasi.</Alert></div>}
+      <Table head={["Berangkat", "Booking", "Pemohon", "Kebutuhan", "Saran", ""]} empty={!rows.length}>
+        {rows.map(({ b, name, div }) => {
+          const cp = carpoolCount(b);
+          const soon = b.startAt.getTime() - Date.now() < 24 * 3600_000;
+          return (
+            <tr key={b.id}>
+              <td className={`${td} text-xs`}>
+                {fmtDateTime(b.startAt)}
+                {soon && <div className="mt-1"><Badge tone="red">&lt; 24 jam</Badge></div>}
+              </td>
+              <td className={td}>
+                <Link href={`/booking/${b.id}`} className="font-medium text-teal-700 hover:underline">{b.code}</Link>
+                <div className="max-w-xs truncate text-xs text-slate-500">{b.destination}</div>
+              </td>
+              <td className={td}>{name}<div className="text-xs text-slate-500">{div}</div></td>
+              <td className={`${td} text-xs`}>{b.passengers} orang · {DRIVE_LABEL[b.driveMode]}<br />{TRAVEL_LABEL[b.travelType]}</td>
+              <td className={td}>{cp > 0 ? <Badge tone="violet">Bisa digabung ({cp})</Badge> : <span className="text-xs text-slate-400">-</span>}</td>
+              <td className={td}><Link href={`/penugasan/${b.id}`} className={btn.small}>Tugaskan</Link></td>
+            </tr>
+          );
+        })}
+      </Table>
+    </>
+  );
+}

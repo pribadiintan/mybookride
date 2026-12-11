@@ -1,0 +1,274 @@
+import "server-only";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { getDb, schema as s } from "@/db";
+import type { AppSettings } from "./settings-defaults";
+import { fromJkt, jktDate, rupiah, num } from "./format";
+import { sameDestination } from "./assign";
+
+export function monthRange(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  const start = `${ym}-01`;
+  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+  return { start, next, from: fromJkt(start), to: fromJkt(next) };
+}
+export function shiftMonth(ym: string, d: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const t = y * 12 + (m - 1) + d;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+}
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
+
+export async function loadPeriod(fromD: Date, toD: Date) {
+  const db = await getDb();
+  const bookings = await db
+    .select({
+      id: s.bookings.id, code: s.bookings.code, status: s.bookings.status, divisionId: s.bookings.divisionId, vehicleId: s.bookings.vehicleId, driverId: s.bookings.driverId,
+      startAt: s.bookings.startAt, endAt: s.bookings.endAt, createdAt: s.bookings.createdAt, destination: s.bookings.destination, passengers: s.bookings.passengers,
+      ratingDriver: s.bookings.ratingDriver, ratingGa: s.bookings.ratingGa,
+    })
+    .from(s.bookings)
+    .where(and(gte(s.bookings.startAt, fromD), lt(s.bookings.startAt, toD)));
+  const ids = bookings.map((b) => b.id);
+  const chunk = async <T,>(f: (c: number[]) => Promise<T[]>) => {
+    const out: T[] = [];
+    for (let i = 0; i < ids.length; i += 2000) out.push(...(await f(ids.slice(i, i + 2000))));
+    return out;
+  };
+  const [costs, hands, approvals] = await Promise.all([
+    chunk((c) => db.select().from(s.tripCosts).where(and(inArray(s.tripCosts.bookingId, c), inArray(s.tripCosts.status, ["approved", "pending"])))),
+    chunk((c) => db.select({ bookingId: s.handovers.bookingId, type: s.handovers.type, odometer: s.handovers.odometer, at: s.handovers.at }).from(s.handovers).where(inArray(s.handovers.bookingId, c))),
+    chunk((c) => db.select({ bookingId: s.approvals.bookingId, level: s.approvals.level, decision: s.approvals.decision, decidedAt: s.approvals.decidedAt }).from(s.approvals).where(inArray(s.approvals.bookingId, c))),
+  ]);
+  return { bookings, costs, hands, approvals };
+}
+
+export async function managementInsights(ym: string, settings: AppSettings) {
+  const db = await getDb();
+  const { start, next, from, to } = monthRange(ym);
+  const now = new Date();
+  const effTo = to < now ? to : now;
+  const days = Math.max(1, (effTo.getTime() - from.getTime()) / 86400000);
+  const [vehicles, drivers, divisions] = await Promise.all([
+    db.select().from(s.vehicles),
+    db.select().from(s.drivers),
+    db.select().from(s.divisions),
+  ]);
+  const activeV = vehicles.filter((v) => v.active);
+  const { bookings, costs, hands, approvals } = await loadPeriod(from, to);
+  const maint = await db.select().from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next)));
+  const incidents = await db.select().from(s.incidents).where(and(gte(s.incidents.occurredAt, from), lt(s.incidents.occurredAt, to)));
+  const vMap = new Map(vehicles.map((v) => [v.id, v]));
+  const costBy = new Map<number, (typeof costs)[number]>();
+  costs.forEach((c) => costBy.set(c.bookingId, c));
+  const kmBy = new Map<number, number>();
+  const outBy = new Map<number, number>(), inBy = new Map<number, { odo: number; at: Date }>();
+  hands.forEach((h) => (h.type === "checkout" ? outBy.set(h.bookingId, h.odometer) : inBy.set(h.bookingId, { odo: h.odometer, at: h.at })));
+  inBy.forEach((v, k) => outBy.has(k) && kmBy.set(k, v.odo - outBy.get(k)!));
+
+  const trips = bookings.filter((b) => ["returned", "in_use"].includes(b.status) && b.vehicleId);
+  const done = bookings.filter((b) => b.status === "returned");
+  const opHours = (() => {
+    const [a] = settings.operatingStart.split(":").map(Number), [b] = settings.operatingEnd.split(":").map(Number);
+    return Math.max(1, b - a);
+  })();
+
+  // variable costs
+  let fuel = 0, toll = 0, parking = 0, other = 0, liters = 0;
+  const byDiv = new Map<number, { cost: number; trips: number; km: number }>();
+  const perVehicle = new Map<number, { hours: number; trips: number; km: number; liters: number; fuel: number; cost: number }>();
+  const perDriver = new Map<number, { hours: number; trips: number }>();
+  for (const b of trips) {
+    const c = costBy.get(b.id);
+    const km = kmBy.get(b.id) || 0;
+    const tc = c ? c.fuel + c.toll + c.parking + c.other : 0;
+    if (c) { fuel += c.fuel; toll += c.toll; parking += c.parking; other += c.other; liters += c.fuelLiters; }
+    const d = byDiv.get(b.divisionId) || { cost: 0, trips: 0, km: 0 };
+    d.cost += tc; d.trips++; d.km += km; byDiv.set(b.divisionId, d);
+    const h = Math.min(24 * 7, (Math.min(b.endAt.getTime(), effTo.getTime()) - b.startAt.getTime()) / 3600000);
+    const hrsOp = Math.min(h, Math.ceil(h / 24) * opHours);
+    const pv = perVehicle.get(b.vehicleId!) || { hours: 0, trips: 0, km: 0, liters: 0, fuel: 0, cost: 0 };
+    pv.hours += Math.max(0, hrsOp); pv.trips++; pv.km += km; pv.liters += c?.fuelLiters || 0; pv.fuel += c?.fuel || 0; pv.cost += tc;
+    perVehicle.set(b.vehicleId!, pv);
+    if (b.driverId) {
+      const pd = perDriver.get(b.driverId) || { hours: 0, trips: 0 };
+      pd.hours += Math.max(0, h > 12 ? Math.ceil(h / 24) * 9 : h); pd.trips++;
+      perDriver.set(b.driverId, pd);
+    }
+  }
+  const variable = fuel + toll + parking + other;
+  const maintCost = maint.filter((m) => m.type !== "pajak").reduce((a, m) => a + m.cost, 0);
+  const taxCost = maint.filter((m) => m.type === "pajak" || m.type === "kir").reduce((a, m) => a + m.cost, 0);
+  const incidentCost = incidents.reduce((a, i) => a + i.repairCost, 0);
+  const monthFrac = Math.min(1, days / ((to.getTime() - from.getTime()) / 86400000));
+  const fixed = Math.round(activeV.reduce((a, v) => a + v.monthlyFixedCost, 0) * monthFrac);
+  const opex = variable + maintCost + incidentCost + fixed;
+  const totalKm = [...kmBy.entries()].filter(([k]) => trips.some((t) => t.id === k)).reduce((a, [, v]) => a + v, 0);
+
+  // utilization
+  let workdays = 0;
+  for (let t = from.getTime(); t < effTo.getTime(); t += 86400000) {
+    const dow = new Date(t + 12 * 3600000).getUTCDay();
+    if (dow !== 0 && dow !== 6) workdays++;
+  }
+  const availHours = Math.max(1, workdays) * opHours;
+  const util = activeV
+    .map((v) => ({ v, ...(perVehicle.get(v.id) || { hours: 0, trips: 0, km: 0, liters: 0, fuel: 0, cost: 0 }) }))
+    .map((x) => ({ ...x, pct: Math.min(100, (x.hours / availHours) * 100) }));
+  const avgUtil = util.reduce((a, x) => a + x.pct, 0) / Math.max(1, util.length);
+  const low = util.filter((x) => x.pct < settings.lowUtilizationPct).sort((a, b) => a.pct - b.pct);
+  // peak concurrent vehicles (per hour slot)
+  const slots = new Map<number, number>();
+  trips.forEach((b) => {
+    for (let t = Math.floor(b.startAt.getTime() / 3600000); t < Math.ceil(Math.min(b.endAt.getTime(), effTo.getTime()) / 3600000); t++) slots.set(t, (slots.get(t) || 0) + 1);
+  });
+  const peak = Math.max(0, ...slots.values());
+  const needed = Math.ceil(peak * 1.2);
+  const reducible = Math.max(0, Math.min(low.length, activeV.length - needed));
+  const reduceSet = low.slice(0, reducible);
+  const reduceSaving = reduceSet.reduce((a, x) => a + x.v.monthlyFixedCost, 0);
+
+  // fuel efficiency
+  const fuelEff = util
+    .filter((x) => x.liters > 5 && x.km > 30)
+    .map((x) => {
+      const kmpl = x.km / x.liters;
+      const expectedL = x.km / x.v.refKmPerLiter;
+      const wasteL = Math.max(0, x.liters - expectedL);
+      return { ...x, kmpl, ref: x.v.refKmPerLiter, ratio: kmpl / x.v.refKmPerLiter, waste: wasteL * settings.fuelPricePerLiter };
+    })
+    .filter((x) => x.ratio < 0.8)
+    .sort((a, b) => b.waste - a.waste);
+  const fuelWaste = fuelEff.reduce((a, x) => a + x.waste, 0);
+
+  // drivers
+  const activeD = drivers.filter((d) => d.active);
+  const dUtil = activeD.map((d) => ({ d, ...(perDriver.get(d.id) || { hours: 0, trips: 0 }) }));
+  const avgDh = dUtil.reduce((a, x) => a + x.hours, 0) / Math.max(1, dUtil.length);
+  const overloaded = dUtil.filter((x) => x.hours > avgDh * 1.4).sort((a, b) => b.hours - a.hours);
+  const underloaded = dUtil.filter((x) => x.hours < avgDh * 0.5).sort((a, b) => a.hours - b.hours);
+
+  // carpool potential
+  const sorted = [...done].sort((a, b) => +a.startAt - +b.startAt);
+  const used = new Set<number>();
+  let carpoolPairs = 0, carpoolSaving = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    if (used.has(a.id)) continue;
+    for (let j = i + 1; j < sorted.length && sorted[j].startAt.getTime() - a.startAt.getTime() <= 60 * 60000; j++) {
+      const b = sorted[j];
+      if (used.has(b.id) || a.vehicleId === b.vehicleId) continue;
+      if (sameDestination(a.destination, b.destination) && a.passengers + b.passengers <= 7) {
+        used.add(a.id); used.add(b.id);
+        carpoolPairs++;
+        const ca = costBy.get(a.id), cb = costBy.get(b.id);
+        const ta = ca ? ca.fuel + ca.toll + ca.parking : 0, tb = cb ? cb.fuel + cb.toll + cb.parking : 0;
+        carpoolSaving += Math.min(ta, tb);
+        break;
+      }
+    }
+  }
+
+  // approval speed
+  const finalApprove = new Map<number, Date>();
+  approvals.filter((a) => a.decision === "approved").forEach((a) => {
+    const cur = finalApprove.get(a.bookingId);
+    if (!cur || a.decidedAt > cur) finalApprove.set(a.bookingId, a.decidedAt);
+  });
+  const leadTimes = bookings.filter((b) => finalApprove.has(b.id)).map((b) => (finalApprove.get(b.id)!.getTime() - b.createdAt.getTime()) / 3600000);
+  const avgApprovalH = leadTimes.reduce((a, x) => a + x, 0) / Math.max(1, leadTimes.length);
+  const [{ stale }] = await db
+    .select({ stale: sql<number>`count(*)::int` })
+    .from(s.bookings)
+    .where(and(eq(s.bookings.status, "pending"), lt(s.bookings.updatedAt, new Date(now.getTime() - settings.staleApprovalDays * 86400000))));
+  const cancelled = bookings.filter((b) => b.status === "cancelled").length;
+  const rejected = bookings.filter((b) => b.status === "rejected").length;
+  const lateReturns = done.filter((b) => {
+    const i = inBy.get(b.id);
+    return i && i.at.getTime() > b.endAt.getTime() + 30 * 60000;
+  }).length;
+
+  // maintenance heavy, older vehicles (6 months)
+  const sixAgo = shiftMonth(ym, -5) + "-01";
+  const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, sixAgo), lt(s.maintenance.startDate, next)));
+  const mBy = new Map<number, number>();
+  maint6.filter((m) => m.type !== "pajak" && m.type !== "kir").forEach((m) => mBy.set(m.vehicleId, (mBy.get(m.vehicleId) || 0) + m.cost));
+  const heavyMaint = [...mBy.entries()]
+    .map(([id, cost]) => ({ v: vMap.get(id)!, cost }))
+    .filter((x) => x.v?.active)
+    .sort((a, b) => b.cost - a.cost)
+    .slice(0, 6);
+
+  // vouchers expired this month
+  const [vx] = await db
+    .select({ n: sql<number>`count(*)::int`, amt: sql<number>`coalesce(sum(amount),0)::bigint` })
+    .from(s.vouchers)
+    .where(and(sql`${s.vouchers.bookingId} is null`, gte(s.vouchers.validTo, start), lt(s.vouchers.validTo, next), lt(s.vouchers.validTo, jktDate(now))));
+
+  // division vs budget
+  const divRows = divisions
+    .map((d) => {
+      const x = byDiv.get(d.id) || { cost: 0, trips: 0, km: 0 };
+      return { d, ...x, budget: Math.round(d.monthlyBudget * monthFrac), pct: d.monthlyBudget ? (x.cost / (d.monthlyBudget * monthFrac)) * 100 : 0 };
+    })
+    .sort((a, b) => b.cost - a.cost);
+
+  // ratings
+  const rd = done.filter((b) => b.ratingDriver).map((b) => b.ratingDriver!);
+  const rg = done.filter((b) => b.ratingGa).map((b) => b.ratingGa!);
+  const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+
+  const costPerKm = totalKm ? (variable + maintCost) / totalKm : 0;
+
+  // insight sentences (rule based, no AI)
+  const insights: { tone: "red" | "amber" | "emerald" | "sky"; text: string }[] = [];
+  const activeDrivers = activeD.length;
+  if (peak >= activeDrivers * 0.9)
+    insights.push({ tone: "sky", text: `Puncak pemakaian (${peak} unit bersamaan) setara jumlah driver aktif (${activeDrivers}). Kapasitas armada saat ini dibatasi jumlah driver, bukan jumlah kendaraan: menambah driver atau mendorong setir sendiri lebih efektif daripada menambah kendaraan.` });
+  if (reducible > 0)
+    insights.push({ tone: "amber", text: `${low.length} kendaraan terpakai di bawah ${settings.lowUtilizationPct}% jam operasional. Puncak pemakaian bersamaan hanya ${peak} unit, jadi armada bisa dikurangi ${reducible} unit (dialihkan, dijual, atau sewa tidak diperpanjang) dengan potensi hemat sekitar ${rupiah(reduceSaving)} per bulan. Lakukan bertahap, mulai dari unit tertua dengan biaya tetap tertinggi.` });
+  if (fuelWaste > 0)
+    insights.push({ tone: "red", text: `${fuelEff.length} kendaraan mengonsumsi BBM jauh di atas standar (≥ 20% lebih boros). Kelebihan biaya BBM sekitar ${rupiah(fuelWaste)} bulan ini. Periksa kondisi mesin, pola berkendara, atau kemungkinan selisih pengisian.` });
+  if (carpoolPairs > 0)
+    insights.push({ tone: "sky", text: `Ada ${carpoolPairs} pasang perjalanan ke tujuan yang sama dengan jam berangkat berdekatan (≤ 1 jam). Jika digabung, potensi hemat sekitar ${rupiah(carpoolSaving)}.` });
+  const overBudget = divRows.filter((d) => d.budget > 0 && d.pct > 100);
+  if (overBudget.length)
+    insights.push({ tone: "red", text: `Divisi melebihi anggaran biaya perjalanan: ${overBudget.map((d) => `${d.d.code} (${Math.round(d.pct)}%)`).join(", ")}.` });
+  if (heavyMaint[0])
+    insights.push({ tone: "amber", text: `Biaya perawatan tertinggi 6 bulan terakhir: ${heavyMaint[0].v.plate} (${heavyMaint[0].v.year}) sebesar ${rupiah(heavyMaint[0].cost)}. Bandingkan dengan biaya ganti unit.` });
+  if (overloaded.length && underloaded.length)
+    insights.push({ tone: "sky", text: `Beban driver tidak merata: ${overloaded.length} driver di atas 140% rata-rata (${num(avgDh)} jam), ${underloaded.length} driver di bawah 50%. Ratakan penugasan untuk mengurangi lembur.` });
+  if (stale > 0) insights.push({ tone: "amber", text: `${stale} pengajuan menunggu approval lebih dari ${settings.staleApprovalDays} hari. Rata-rata waktu approval sampai disetujui: ${num(avgApprovalH, 1)} jam.` });
+  if (Number(vx?.amt) > 0) insights.push({ tone: "amber", text: `${vx.n} voucher BBM senilai ${rupiah(Number(vx.amt))} kedaluwarsa tanpa terpakai bulan ini. Sesuaikan jumlah pengadaan voucher.` });
+  if (!insights.length) insights.push({ tone: "emerald", text: "Tidak ada temuan menonjol untuk periode ini." });
+
+  return {
+    ym, days, opex, variable, fuel, toll, parking, other, liters, maintCost, taxCost, incidentCost, fixed, totalKm, costPerKm,
+    trips: trips.length, totalBookings: bookings.length, cancelled, rejected, lateReturns, avgApprovalH, stale,
+    avgUtil, low, peak, reducible, reduceSaving, util, fuelEff, fuelWaste, dUtil, avgDh, overloaded, underloaded,
+    carpoolPairs, carpoolSaving, heavyMaint, divRows, ratingDriver: avg(rd), ratingGa: avg(rg), insights, activeVehicles: activeV.length,
+  };
+}
+
+export async function opexTrend(endYm: string, months = 6) {
+  const db = await getDb();
+  const out: { ym: string; variable: number; maint: number; fixed: number }[] = [];
+  const vehicles = await db.select({ f: s.vehicles.monthlyFixedCost, a: s.vehicles.active }).from(s.vehicles);
+  const fixed = vehicles.filter((v) => v.a).reduce((a, v) => a + v.f, 0);
+  for (let i = months - 1; i >= 0; i--) {
+    const ym = shiftMonth(endYm, -i);
+    const { start, next, from, to } = monthRange(ym);
+    const [[c], [m]] = await Promise.all([
+      db
+        .select({ v: sql<number>`coalesce(sum(${s.tripCosts.fuel} + ${s.tripCosts.toll} + ${s.tripCosts.parking} + ${s.tripCosts.other}),0)::bigint` })
+        .from(s.tripCosts)
+        .innerJoin(s.bookings, eq(s.bookings.id, s.tripCosts.bookingId))
+        .where(and(inArray(s.tripCosts.status, ["approved", "pending"]), gte(s.bookings.startAt, from), lt(s.bookings.startAt, to))),
+      db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next), sql`type not in ('pajak','kir')`)),
+    ]);
+    const now = new Date();
+    const frac = to < now ? 1 : Math.max(0, (now.getTime() - from.getTime()) / (to.getTime() - from.getTime()));
+    out.push({ ym, variable: Number(c.v), maint: Number(m.v), fixed: Math.round(fixed * frac) });
+  }
+  return out;
+}

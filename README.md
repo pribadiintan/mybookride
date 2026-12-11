@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MyBookRide
 
-## Getting Started
+Aplikasi web untuk booking dan pengelolaan kendaraan operasional: siapa memakai kendaraan apa, sampai kapan, siapa yang menyetujui, driver mana yang tersedia, dan berapa biayanya.
 
-First, run the development server:
+Semua data adalah **data dummy** (500 pengguna, 200 kendaraan, 30 driver, ±4.600 booking).
 
+## Fitur
+- Booking dengan cek ketersediaan kendaraan & driver secara langsung
+- Approval berjenjang (Leader Employee → Leader Admin, bisa diatur 1–3 lapis), semua keputusan manual
+- Penugasan oleh Admin GA dengan rekomendasi kendaraan/driver dan saran gabung perjalanan
+- SPK digital, serah terima lewat QR (check-out/check-in, odometer, BBM, foto)
+- Status kendaraan: Tersedia, Dipesan, Sedang dipakai, Terlambat kembali, Perawatan, Nonaktif
+- Laporan biaya (BBM, tol, parkir), voucher BBM, laporan insiden, rating driver
+- Pengingat pajak/KIR/servis, jadwal perawatan yang memblokir booking
+- Dashboard manajemen: OPEX, biaya per km, utilisasi, BBM boros, beban driver, insight otomatis (tanpa AI)
+- Data pribadi lengkap hanya untuk Admin GA
+
+## Akun demo (password `demo123`)
+| Peran | Email |
+|---|---|
+| Pemohon | pemohon@mybookride.test |
+| Leader Employee | leader@mybookride.test |
+| Leader Admin | leader.admin@mybookride.test |
+| Admin GA | admin.ga@mybookride.test |
+| Manajemen | manajemen@mybookride.test |
+| Super Admin | superadmin@mybookride.test |
+
+## Teknologi
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM · Postgres (Neon) · PGlite untuk lokal.
+
+## Menjalankan lokal
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev   # tanpa DATABASE_URL memakai PGlite di ./.pglite
 ```
+Buka `/login`, klik **Siapkan database & data dummy**.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Variabel lingkungan
+- `DATABASE_URL` – koneksi Postgres (Neon). Tanpa ini memakai PGlite lokal.
+- `AUTH_SECRET` – kunci tanda tangan sesi (wajib di production).

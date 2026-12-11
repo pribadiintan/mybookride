@@ -1,0 +1,97 @@
+export const TZ = "Asia/Jakarta";
+
+const dtf = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TZ,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const df = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short", year: "numeric" });
+const tf = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+
+export const fmtDateTime = (d: Date | string | null | undefined) => (d ? dtf.format(new Date(d)) : "-");
+export const fmtDate = (d: Date | string | null | undefined) =>
+  d ? df.format(typeof d === "string" && d.length === 10 ? new Date(d + "T12:00:00+07:00") : new Date(d)) : "-";
+export const fmtTime = (d: Date | string) => tf.format(new Date(d));
+export const rupiah = (n: number) => "Rp " + Math.round(n || 0).toLocaleString("id-ID");
+export const num = (n: number, digits = 0) =>
+  (n || 0).toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+
+/** YYYY-MM-DD in Jakarta */
+export function jktDate(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+/** hour (0-23) in Jakarta */
+export function jktHour(d: Date): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false }).format(d)) % 24;
+}
+/** Build a Date from Jakarta local date + time */
+export function fromJkt(date: string, time = "00:00"): Date {
+  return new Date(`${date}T${time}:00+07:00`);
+}
+export function addDays(date: string, n: number): string {
+  const d = fromJkt(date, "12:00");
+  d.setUTCDate(d.getUTCDate() + n);
+  return jktDate(d);
+}
+export function daysBetween(a: string, b: string): number {
+  return Math.round((fromJkt(b, "12:00").getTime() - fromJkt(a, "12:00").getTime()) / 86400000);
+}
+export function toLocalInput(d: Date): string {
+  return `${jktDate(d)}T${new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(d)}`;
+}
+
+export function maskPhone(p: string) {
+  if (!p) return "-";
+  return p.slice(0, 4) + "••••" + p.slice(-2);
+}
+export function maskId(p: string) {
+  if (!p) return "-";
+  return p.slice(0, 3) + "•••••" + p.slice(-2);
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  pending: "Menunggu approval",
+  revise: "Perlu revisi",
+  rejected: "Ditolak",
+  approved: "Menunggu penugasan",
+  assigned: "Dijadwalkan",
+  in_use: "Sedang dipakai",
+  overdue: "Terlambat kembali",
+  returned: "Selesai",
+  cancelled: "Dibatalkan",
+};
+export const STATUS_TONE: Record<string, string> = {
+  pending: "amber",
+  revise: "orange",
+  rejected: "red",
+  approved: "sky",
+  assigned: "indigo",
+  in_use: "emerald",
+  overdue: "red",
+  returned: "slate",
+  cancelled: "slate",
+};
+export const TRAVEL_LABEL: Record<string, string> = {
+  one_way: "Sekali jalan",
+  round_trip: "Pulang pergi",
+  group: "Perjalanan grup",
+};
+export const DRIVE_LABEL: Record<string, string> = { with_driver: "Dengan driver", self_drive: "Setir sendiri" };
+export const ROLE_LABEL: Record<string, string> = {
+  pemohon: "Pemohon",
+  leader: "Leader Employee",
+  leader_admin: "Leader Admin",
+  admin_ga: "Admin GA",
+  manajemen: "Manajemen",
+  super_admin: "Super Admin",
+};
+export const SHIFT_LABEL: Record<string, string> = {
+  pagi: "Pagi (06.00–15.00)",
+  siang: "Siang (11.00–20.00)",
+  penuh: "Penuh (06.00–20.00)",
+};
+export const SHIFT_HOURS: Record<string, [number, number]> = { pagi: [6, 15], siang: [11, 20], penuh: [6, 20] };
+export const FUEL_LABEL = (n: number) => `${Math.round((n / 8) * 100)}%`;

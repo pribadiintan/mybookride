@@ -1,0 +1,50 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import * as schema from "./schema";
+import { MIGRATION_STATEMENTS } from "./migration-sql";
+
+export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+const g = globalThis as unknown as { __db?: Promise<DB> };
+
+async function create(): Promise<DB> {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const { drizzle } = await import("drizzle-orm/neon-http");
+    return drizzle(neon(url), { schema }) as unknown as DB;
+  }
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { drizzle } = await import("drizzle-orm/pglite");
+  const client = new PGlite(process.env.PGLITE_DIR || "./.pglite");
+  return drizzle(client, { schema }) as unknown as DB;
+}
+
+export function getDb(): Promise<DB> {
+  if (!g.__db) g.__db = create();
+  return g.__db;
+}
+
+let installedCache = false;
+export function resetInstalledCache() {
+  installedCache = false;
+}
+export async function isInstalled(db: DB): Promise<boolean> {
+  if (installedCache) return true;
+  const r = (await db.execute(sql`select to_regclass('public.app_meta') as t`)) as unknown;
+  const rows = Array.isArray(r) ? r : (r as { rows: { t: string | null }[] }).rows;
+  if (!rows?.[0]?.t) return false;
+  const seeded = await db.select().from(schema.meta).where(sql`key = 'seeded'`);
+  installedCache = seeded.length > 0;
+  return installedCache;
+}
+
+export async function migrate(db: DB) {
+  const r = (await db.execute(sql`select to_regclass('public.app_meta') as t`)) as unknown;
+  const rows = Array.isArray(r) ? r : (r as { rows: { t: string | null }[] }).rows;
+  if (rows?.[0]?.t) return;
+  for (const s of MIGRATION_STATEMENTS) await db.execute(sql.raw(s));
+}
+
+export { schema };
