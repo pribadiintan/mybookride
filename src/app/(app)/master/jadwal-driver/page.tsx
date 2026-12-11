@@ -63,7 +63,7 @@ export default async function DriverSchedule({ searchParams }: { searchParams: P
     if (x.lv) return <Badge tone="amber">{x.lv.reason}</Badge>;
     if (x.code === "libur") return <span className="text-xs text-slate-400">Libur</span>;
     const n = x.n;
-    return <span className="text-xs font-bold text-slate-700">Kerja{n ? <span className="ml-1 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] text-brand-800">{n} trip</span> : ""}</span>;
+    return n ? <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-800">{n} trip</span> : <span className="text-xs text-slate-300" title="Masuk kerja, belum ada trip">–</span>;
   };
 
   return (
@@ -151,7 +151,7 @@ export default async function DriverSchedule({ searchParams }: { searchParams: P
           </tr>
         ))}
       </Table>
-      <p className="mt-2 text-xs text-slate-500">Driver ditambahkan lewat Master → Employee dengan role Driver.</p>
+      <p className="mt-2 text-xs text-slate-500">– = masuk kerja, belum ada trip. Driver ditambahkan lewat Master → Employee dengan role Driver.</p>
     </>
   );
 }
