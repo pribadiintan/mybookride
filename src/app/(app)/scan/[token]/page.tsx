@@ -47,7 +47,7 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
         {bookings.map(({ b, name, driver, driverPhone }) => {
           const type = b.status === "assigned" ? "checkout" : "checkin";
           return (
-            <Card key={b.id} title={<span>{type === "checkout" ? "Check-out (kendaraan keluar)" : "Check-in (kendaraan kembali)"} · <Link className="text-teal-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></span>}>
+            <Card key={b.id} title={<span>{type === "checkout" ? "Check-out (kendaraan keluar)" : "Check-in (kendaraan kembali)"} · <Link className="text-brand-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></span>}>
               <p className="mb-3 text-sm text-slate-600">
                 {name} · {b.destination}<br />
                 {fmtDateTime(b.startAt)} s/d {fmtDateTime(b.endAt)}

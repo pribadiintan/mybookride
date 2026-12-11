@@ -17,7 +17,7 @@ export default async function IncidentDetail({ params }: { params: Promise<{ id:
     .innerJoin(s.vehicles, eq(s.vehicles.id, s.incidents.vehicleId))
     .innerJoin(s.users, eq(s.users.id, s.incidents.reportedById))
     .where(eq(s.incidents.id, Number(id)));
-  if (!row || !(row.i.reportedById === user.id || hasRole(user, "admin_ga", "manajemen"))) notFound();
+  if (!row || !(row.i.reportedById === user.id || hasRole(user, "admin_ga"))) notFound();
   const { i, v } = row;
   return (
     <>
@@ -25,7 +25,7 @@ export default async function IncidentDetail({ params }: { params: Promise<{ id:
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Kejadian">
           <p className="text-sm text-slate-800">{i.description}</p>
-          <p className="mt-2 text-xs text-slate-500">{fmtDateTime(i.occurredAt)} · dilaporkan {row.reporter}{i.bookingId && <> · <Link className="text-teal-700 hover:underline" href={`/booking/${i.bookingId}`}>lihat booking</Link></>}</p>
+          <p className="mt-2 text-xs text-slate-500">{fmtDateTime(i.occurredAt)} · dilaporkan {row.reporter}{i.bookingId && <> · <Link className="text-brand-700 hover:underline" href={`/booking/${i.bookingId}`}>lihat booking</Link></>}</p>
           {i.photo && <img src={i.photo} alt="Foto insiden" className="mt-3 max-h-64 rounded border" />}
         </Card>
         <Card title="Penanganan">

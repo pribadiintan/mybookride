@@ -2,10 +2,11 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { managementInsights, opexTrend, monthLabel, shiftMonth } from "@/lib/analytics";
-import { PageHeader, Card, Stat, Table, td, Badge, Alert } from "@/components/ui";
+import { PageHeader, Card, Stat, Table, td, Badge } from "@/components/ui";
+import { Download } from "lucide-react";
 import { rupiah, num, jktDate } from "@/lib/format";
 
-export const metadata = { title: "Dashboard manajemen" };
+export const metadata = { title: "Dashboard" };
 
 const C1 = "#257de0", C2 = "#f47230", C3 = "#00b894";
 const juta = (n: number) => `Rp ${(n / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt`;
@@ -24,7 +25,7 @@ function HBar({ value, max, label, color = C1 }: { value: number; max: number; l
 
 export default async function Management({ searchParams }: { searchParams: Promise<{ bulan?: string }> }) {
   const sp = await searchParams;
-  await requireRole("manajemen", "admin_ga", "super_admin");
+  await requireRole("admin_ga");
   const settings = await getSettings();
   const cur = jktDate().slice(0, 7);
   const ym = /^\d{4}-\d{2}$/.test(sp.bulan || "") && sp.bulan! <= cur ? sp.bulan! : cur;
@@ -49,7 +50,7 @@ export default async function Management({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
-        title="Dashboard manajemen"
+        title="Dashboard"
         subtitle={`OPEX dan efisiensi kendaraan operasional · ${monthLabel(ym)}${isCur ? ` (berjalan, ${Math.floor(m.days)} hari)` : ""}. Semua angka dihitung dari data dummy.`}
         actions={
           <div className="flex items-center gap-1 text-sm">
@@ -58,6 +59,12 @@ export default async function Management({ searchParams }: { searchParams: Promi
           </div>
         }
       />
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 shadow-[0_1px_3px_rgba(16,24,40,0.06)]">
+        <span className="mr-2 flex items-center gap-2 text-sm font-bold text-slate-800"><Download className="h-4 w-4" aria-hidden /> Download report {monthLabel(ym)} (CSV/Excel):</span>
+        {[["kendaraan", "Per kendaraan"], ["divisi", "Per divisi"], ["driver", "Per driver"], ["booking", "Daftar booking"]].map(([k, l]) => (
+          <a key={k} href={`/api/export?type=${k}&bulan=${ym}`} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-700 hover:border-brand-600 hover:text-brand-700">{l}</a>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="OPEX kendaraan" value={juta(m.opex)} tone="indigo" hint={<span className={delta > 0 ? "text-red-700" : "text-emerald-700"}>{delta > 0 ? "▲" : "▼"} {Math.abs(delta).toFixed(1)}% vs {monthLabel(shiftMonth(ym, -1))}{isCur ? " (hari yang sama)" : ""}</span>} />
         <Stat label="Biaya per km" value={rupiah(m.costPerKm)} tone={m.costPerKm > settings.costPerKmBenchmark ? "red" : "emerald"} hint={`BBM, tol, parkir & perawatan · patokan ${rupiah(settings.costPerKmBenchmark)} · ${num(m.totalKm)} km`} />
@@ -212,7 +219,6 @@ export default async function Management({ searchParams }: { searchParams: Promi
           </Card>
         </div>
       </div>
-      <div className="mt-4"><Alert tone="sky">Butuh angka mentah? Buka <Link className="underline" href="/laporan">Laporan</Link> untuk tabel dan ekspor CSV.</Alert></div>
     </>
   );
 }

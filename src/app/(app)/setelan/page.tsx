@@ -10,15 +10,15 @@ export const metadata = { title: "Setelan" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const sp = await searchParams;
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   const st = await getSettings();
   const db = await getDb();
   const divs = await db.select().from(s.divisions).orderBy(asc(s.divisions.code));
   const matrix = await db.select().from(s.approvalMatrix);
   const users = (await db.select({ id: s.users.id, name: s.users.name, roles: s.users.roles, active: s.users.active }).from(s.users).orderBy(asc(s.users.name))).filter(
-    (u) => u.active && u.roles.some((r) => ["leader", "leader_admin", "manajemen"].includes(r))
+    (u) => u.active && u.roles.some((r) => ["leader", "admin_ga"].includes(r))
   );
-  const levels = [1, 2, 3];
+  const levels = [1];
   return (
     <>
       <PageHeader title="Setelan aplikasi" subtitle="Atur aturan booking, approval, dan pengingat. Perubahan langsung berlaku untuk pengajuan baru." />
@@ -28,9 +28,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card title="Aturan booking & approval">
           <form action={updateSettings} className="grid gap-3 sm:grid-cols-2">
             <Field label="Nama perusahaan (di SPK)" className="sm:col-span-2"><input name="companyName" defaultValue={st.companyName} className={input} /></Field>
-            <Field label="Jumlah lapis approval" hint="Lapis 1 Leader Employee, lapis 2 Leader Admin, lapis 3 Manajemen.">
-              <select name="approvalLevels" defaultValue={st.approvalLevels} className={input}><option value={1}>1 lapis</option><option value={2}>2 lapis</option><option value={3}>3 lapis</option></select>
-            </Field>
             <Field label="Tandai approval terlambat setelah (hari)"><input name="staleApprovalDays" type="number" defaultValue={st.staleApprovalDays} className={input} /></Field>
             <Field label="Jam operasional mulai"><input name="operatingStart" type="time" defaultValue={st.operatingStart} className={input} /></Field>
             <Field label="Jam operasional selesai"><input name="operatingEnd" type="time" defaultValue={st.operatingEnd} className={input} /></Field>
@@ -49,9 +46,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </form>
         </Card>
         <div className="space-y-4">
-          <Card title="Approver per divisi">
+          <Card title="Leader (approver) per divisi">
             <form action={updateMatrix}>
-              <Table head={["Divisi", ...levels.map((l) => `Lapis ${l}`)]}>
+              <Table head={["Divisi", "Leader (approver)"]}>
                 {divs.map((d) => (
                   <tr key={d.id}>
                     <td className={`${td} text-xs font-medium`}>{d.code}</td>
@@ -59,7 +56,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       const cur = matrix.find((m) => m.divisionId === d.id && m.level === l)?.approverId;
                       return (
                         <td key={l} className={td}>
-                          <select name={`m_${d.id}_${l}`} defaultValue={cur ?? ""} className={`${input} py-1! text-xs! ${l > st.approvalLevels ? "opacity-50" : ""}`}>
+                          <select name={`m_${d.id}_${l}`} defaultValue={cur ?? ""} className={`${input} py-1! text-xs!`}>
                             <option value="">-</option>
                             {users.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.roles.filter((r) => r !== "pemohon").map((r) => ROLE_LABEL[r]).join(", ")})</option>)}
                           </select>
@@ -69,7 +66,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   </tr>
                 ))}
               </Table>
-              <p className="mt-2 text-xs text-slate-500">Lapis di atas jumlah lapis aktif diabaikan. Jika pemohon adalah approver lapis tersebut, pengajuan langsung naik ke lapis berikutnya (tetap disetujui manusia).</p>
+              <p className="mt-2 text-xs text-slate-500">Alur: User → Leader divisi → Admin GA. Jika pemohon adalah Leader divisinya sendiri, pengajuan langsung diteruskan ke Admin GA.</p>
               <button className={`${btn.primary} mt-3`}>Simpan approver</button>
             </form>
           </Card>

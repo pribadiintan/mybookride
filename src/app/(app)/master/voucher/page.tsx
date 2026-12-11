@@ -41,7 +41,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
         <div className="lg:col-span-2">
           <div className="mb-3 flex gap-1 border-b border-slate-200">
             {[["tersedia", "Tersedia"], ["terpakai", "Terpakai"], ["kedaluwarsa", "Kedaluwarsa"]].map(([k, l]) => (
-              <Link key={k} href={`/master/voucher?status=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-teal-700 text-teal-800" : "border-transparent text-slate-500"}`}>{l}</Link>
+              <Link key={k} href={`/master/voucher?status=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
             ))}
           </div>
           <Table head={["Kode", "Nominal", "Berlaku", "Status"]} empty={!rows.length}>
@@ -50,7 +50,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
                 <td className={`${td} font-mono text-xs`}>{v.code}</td>
                 <td className={td}>{rupiah(v.amount)}</td>
                 <td className={`${td} text-xs`}>{fmtDate(v.validFrom)} – {fmtDate(v.validTo)}</td>
-                <td className={td}>{bid ? <Link href={`/booking/${bid}`} className="text-xs text-teal-700 hover:underline">{code} · {fmtDateTime(v.usedAt)}</Link> : v.validTo < today ? <Badge tone="red">Kedaluwarsa</Badge> : <Badge tone="emerald">Tersedia</Badge>}</td>
+                <td className={td}>{bid ? <Link href={`/booking/${bid}`} className="text-xs text-brand-700 hover:underline">{code} · {fmtDateTime(v.usedAt)}</Link> : v.validTo < today ? <Badge tone="red">Kedaluwarsa</Badge> : <Badge tone="emerald">Tersedia</Badge>}</td>
               </tr>
             ))}
           </Table>

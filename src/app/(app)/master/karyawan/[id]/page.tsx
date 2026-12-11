@@ -11,14 +11,14 @@ const ERR: Record<string, string> = { wajib: "Nama dan email wajib diisi.", pass
 export default async function UserEdit({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const me = await requireRole("admin_ga", "super_admin");
+  const me = await requireRole("admin_ga");
   const db = await getDb();
   const isNew = id === "baru";
   const [u] = isNew ? [undefined] : await db.select().from(s.users).where(eq(s.users.id, Number(id)));
   if (!isNew && !u) notFound();
   const divs = await db.select().from(s.divisions).orderBy(s.divisions.code);
   const priv = canSeePrivate(me);
-  const isSuper = me.roles.includes("super_admin");
+  const isSuper = me.roles.includes("admin_ga");
   return (
     <>
       <PageHeader title={isNew ? "Tambah karyawan" : u!.name} />
@@ -46,7 +46,7 @@ export default async function UserEdit({ params, searchParams }: { params: Promi
             <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={u?.active ?? true} /> Aktif</label>
           </div>
           <fieldset className="sm:col-span-2">
-            <legend className="mb-1 text-sm font-medium text-slate-700">Peran {!isSuper && <span className="text-xs font-normal text-slate-500">(hanya Super Admin yang dapat mengubah)</span>}</legend>
+            <legend className="mb-1 text-sm font-medium text-slate-700">Peran {!isSuper && <span className="text-xs font-normal text-slate-500">(hanya Admin GA yang dapat mengubah)</span>}</legend>
             <div className="flex flex-wrap gap-4 text-sm">
               {Object.entries(ROLE_LABEL).map(([k, l]) => (
                 <label key={k} className="flex items-center gap-2"><input type="checkbox" name={`role_${k}`} disabled={!isSuper} defaultChecked={(u?.roles ?? ["pemohon"]).includes(k)} /> {l}</label>

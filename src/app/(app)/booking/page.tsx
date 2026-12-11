@@ -35,13 +35,13 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
       <PageHeader title="Booking saya" actions={<Link href="/booking/baru" className={btn.primary}>+ Buat booking</Link>} />
       <div className="mb-4 flex gap-1 border-b border-slate-200">
         {[["aktif", "Aktif"], ["riwayat", "Riwayat"]].map(([k, l]) => (
-          <Link key={k} href={`/booking?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-teal-700 text-teal-800" : "border-transparent text-slate-500"}`}>{l}</Link>
+          <Link key={k} href={`/booking?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
         ))}
       </div>
       <Table head={["Kode", "Tujuan", "Waktu", "Jenis", "Kendaraan / driver", "Status"]} empty={!rows.length}>
         {rows.map(({ b, plate, driver }) => (
           <tr key={b.id} className="hover:bg-slate-50">
-            <td className={td}><Link className="font-medium text-teal-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></td>
+            <td className={td}><Link className="font-medium text-brand-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></td>
             <td className={td}><div className="max-w-xs truncate">{b.destination}</div><div className="max-w-xs truncate text-xs text-slate-500">{b.purpose}</div></td>
             <td className={`${td} text-xs`}>{fmtDateTime(b.startAt)}<br />s/d {fmtDateTime(b.endAt)}</td>
             <td className={`${td} text-xs`}>{TRAVEL_LABEL[b.travelType]} · {b.passengers} org</td>

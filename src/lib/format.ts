@@ -53,10 +53,10 @@ export function maskId(p: string) {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  pending: "Menunggu approval",
+  pending: "Menunggu approval Leader",
   revise: "Perlu revisi",
   rejected: "Ditolak",
-  approved: "Menunggu penugasan",
+  approved: "Menunggu approval Admin GA",
   assigned: "Dijadwalkan",
   in_use: "Sedang dipakai",
   overdue: "Terlambat kembali",
@@ -81,13 +81,11 @@ export const TRAVEL_LABEL: Record<string, string> = {
 };
 export const DRIVE_LABEL: Record<string, string> = { with_driver: "Dengan driver", self_drive: "Setir sendiri" };
 export const ROLE_LABEL: Record<string, string> = {
-  pemohon: "Pemohon",
-  leader: "Leader Employee",
-  leader_admin: "Leader Admin",
+  pemohon: "User",
+  leader: "Leader",
   admin_ga: "Admin GA",
-  manajemen: "Manajemen",
-  super_admin: "Super Admin",
 };
+export const roleName = (roles: string[]) => (roles.includes("admin_ga") ? "Admin GA" : roles.includes("leader") ? "Leader" : "User");
 export const SHIFT_LABEL: Record<string, string> = {
   pagi: "Pagi (06.00–15.00)",
   siang: "Siang (11.00–20.00)",

@@ -3,7 +3,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { requireUser, hasRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { SideNav, type NavItem } from "@/components/nav";
-import { ROLE_LABEL } from "@/lib/format";
+import { roleName } from "@/lib/format";
+import { Logo } from "@/components/logo";
+import { Bell, LogOut } from "lucide-react";
 import { dailyReminders } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
 import { logout } from "../login/actions";
@@ -25,56 +27,65 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     db.select({ toReview: sql<number>`count(*)::int` }).from(s.tripCosts).where(eq(s.tripCosts.status, "pending")),
   ]);
   const isGa = hasRole(user, "admin_ga");
+  const isLeader = hasRole(user, "leader");
+  const [div] = user.divisionId ? await db.select().from(s.divisions).where(eq(s.divisions.id, user.divisionId)) : [];
   const items: NavItem[] = [
-    { href: "/", label: "Beranda" },
-    { href: "/ketersediaan", label: "Ketersediaan" },
-    { href: "/booking", label: "Booking saya" },
-    { href: "/insiden", label: "Laporan insiden" },
+    { href: "/", label: "Beranda", icon: "home" },
+    { href: "/booking/baru", label: "Buat Booking", icon: "booking_new" },
+    { href: "/booking", label: "Booking Saya", icon: "booking" },
+    { href: "/ketersediaan", label: "Ketersediaan", icon: "availability" },
   ];
-  if (toApprove > 0 || hasRole(user, "leader", "leader_admin", "manajemen"))
-    items.push({ href: "/approval", label: "Approval", badge: toApprove, group: "Persetujuan" });
+  if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval Leader", icon: "approval", badge: toApprove });
   if (isGa)
     items.push(
-      { href: "/penugasan", label: "Penugasan", badge: toAssign, group: "Operasional GA" },
-      { href: "/serah-terima", label: "Serah terima (QR)", group: "Operasional GA" },
-      { href: "/biaya", label: "Biaya perjalanan", badge: toReview, group: "Operasional GA" },
-      { href: "/perawatan", label: "Perawatan & dokumen", group: "Operasional GA" },
-      { href: "/master/kendaraan", label: "Kendaraan", group: "Data master" },
-      { href: "/master/driver", label: "Driver", group: "Data master" },
-      { href: "/master/voucher", label: "Voucher BBM", group: "Data master" }
+      { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign },
+      { href: "/serah-terima", label: "Serah Terima (QR)", icon: "handover" },
+      { href: "/biaya", label: "Biaya Perjalanan", icon: "cost", badge: toReview },
+      { href: "/perawatan", label: "Perawatan & Dokumen", icon: "maintenance" },
+      { href: "/manajemen", label: "Dashboard", icon: "dashboard" }
     );
-  if (hasRole(user, "admin_ga", "super_admin")) items.push({ href: "/master/karyawan", label: "Karyawan", group: "Data master" });
-  if (hasRole(user, "super_admin")) items.push({ href: "/master/divisi", label: "Divisi & cost center", group: "Data master" }, { href: "/setelan", label: "Setelan", group: "Data master" });
-  if (hasRole(user, "manajemen", "admin_ga", "super_admin"))
-    items.push({ href: "/manajemen", label: "Dashboard manajemen", group: "Insight" }, { href: "/laporan", label: "Laporan", group: "Insight" });
+  items.push({ href: "/insiden", label: "Laporan Insiden", icon: "incident" });
+  if (isGa)
+    items.push({
+      href: "#master", label: "Master", icon: "master",
+      children: [
+        { href: "/master/kendaraan", label: "Kendaraan" },
+        { href: "/master/driver", label: "Driver" },
+        { href: "/master/voucher", label: "Voucher BBM" },
+        { href: "/master/karyawan", label: "Karyawan & Peran" },
+        { href: "/master/divisi", label: "Divisi & Cost Center" },
+        { href: "/setelan", label: "Setelan Aplikasi" },
+      ],
+    });
+  const initials = user.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 
   return (
     <div className="min-h-screen">
-      <header className="no-print fixed inset-x-0 top-0 z-50 flex h-14 items-center justify-between gap-3 bg-teal-800 px-4 text-white shadow">
+      <header className="no-print fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 lg:px-6">
         <div className="flex items-center gap-3">
-          <SideNav items={items} />
-          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-amber-400 text-sm font-bold text-teal-950">MB</span>
-            <span>
-              My<span className="text-amber-300">BookRide</span>
-            </span>
-          </Link>
+          <SideNav items={items} profile={{ name: user.name, empNo: user.empNo, email: user.email, division: div ? div.name : "-", role: roleName(user.roles) }} />
+          <Link href="/" aria-label="Beranda MyBookRide"><Logo /></Link>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          <Link href="/notifikasi" className="relative rounded-md px-2 py-1 hover:bg-white/10" aria-label="Notifikasi">
-            Notifikasi
-            {unread > 0 && <span className="ml-1 rounded-full bg-amber-400 px-1.5 text-xs font-semibold text-amber-950">{unread}</span>}
+        <div className="flex items-center gap-2 text-sm">
+          <Link href="/notifikasi" className="relative grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label={`Notifikasi${unread ? `, ${unread} belum dibaca` : ""}`}>
+            <Bell className="h-5 w-5" aria-hidden />
+            {unread > 0 && <span className="absolute right-1 top-1 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white">{unread > 99 ? "99+" : unread}</span>}
           </Link>
-          <div className="hidden text-right leading-tight sm:block">
-            <div className="font-medium">{user.name}</div>
-            <div className="text-xs text-teal-100/80">{user.roles.filter((r) => r !== "pemohon").map((r) => ROLE_LABEL[r]).join(", ") || "Pemohon"}</div>
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-800">{initials}</span>
+            <span className="leading-tight">
+              <span className="block font-bold text-slate-800">{user.name}</span>
+              <span className="block text-xs text-slate-500">{roleName(user.roles)}</span>
+            </span>
           </div>
           <form action={logout}>
-            <button className="rounded-md border border-white/30 px-2.5 py-1 hover:bg-white/10">Keluar</button>
+            <button className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">
+              <LogOut className="h-4 w-4" aria-hidden /> Keluar
+            </button>
           </form>
         </div>
       </header>
-      <main className="px-4 pb-12 pt-20 lg:pl-64 lg:pr-6">
+      <main className="px-4 pb-12 pt-24 lg:pl-[312px] lg:pr-8">
         <div className="mx-auto max-w-7xl">{children}</div>
       </main>
     </div>

@@ -19,7 +19,7 @@ export default async function EditBooking({ params }: { params: Promise<{ id: st
   const last = notes.filter((n) => n.decision === "revise").pop();
   return (
     <>
-      <PageHeader title={`Revisi ${b.code}`} subtitle="Perbaiki pengajuan lalu kirim ulang. Approval dimulai lagi dari lapis 1." />
+      <PageHeader title={`Revisi ${b.code}`} subtitle="Perbaiki pengajuan lalu kirim ulang. Approval dimulai lagi dari Leader." />
       {last && (
         <div className="mb-4">
           <Alert>Catatan approver: “{last.note}”</Alert>

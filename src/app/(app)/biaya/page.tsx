@@ -33,7 +33,7 @@ export default async function Costs({ searchParams }: { searchParams: Promise<{ 
       <PageHeader title="Biaya perjalanan" subtitle="Periksa laporan BBM, tol, dan parkir. Konsumsi BBM yang jauh di bawah standar kendaraan ditandai." />
       <div className="mb-4 flex gap-1 border-b border-slate-200">
         {[["review", "Perlu direview"], ["selesai", "Sudah direview"]].map(([k, l]) => (
-          <Link key={k} href={`/biaya?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-teal-700 text-teal-800" : "border-transparent text-slate-500"}`}>{l}</Link>
+          <Link key={k} href={`/biaya?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
         ))}
       </div>
       <Table head={["Booking", "Kendaraan", "Jarak", "BBM", "Tol / parkir / lain", "Total", tab === "review" ? "Keputusan" : "Status"]} empty={!rows.length}>
@@ -43,7 +43,7 @@ export default async function Costs({ searchParams }: { searchParams: Promise<{ 
           const bad = kmpl != null && ref != null && kmpl < ref * 0.75;
           return (
             <tr key={c.id}>
-              <td className={td}><Link href={`/booking/${b.id}`} className="font-medium text-teal-700 hover:underline">{b.code}</Link><div className="text-xs text-slate-500">{name} · {fmtDateTime(c.submittedAt)}</div></td>
+              <td className={td}><Link href={`/booking/${b.id}`} className="font-medium text-brand-700 hover:underline">{b.code}</Link><div className="text-xs text-slate-500">{name} · {fmtDateTime(c.submittedAt)}</div></td>
               <td className={td}>{plate}</td>
               <td className={td}>{num(km)} km</td>
               <td className={td}>{rupiah(c.fuel)}<div className="text-xs text-slate-500">{c.fuelLiters} L{kmpl ? ` · ${kmpl.toFixed(1)} km/L` : ""}</div>{bad && <Badge tone="red">Boros vs standar {ref} km/L</Badge>}</td>

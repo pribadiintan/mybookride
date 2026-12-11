@@ -5,7 +5,7 @@ import { ImportForm } from "./form";
 export const metadata = { title: "Impor karyawan" };
 
 export default async function ImportPage() {
-  await requireRole("admin_ga", "super_admin");
+  await requireRole("admin_ga");
   return (
     <>
       <PageHeader title="Impor karyawan dari CSV" subtitle="Untuk mengisi data karyawan sekaligus. Atasan (approver) per divisi diatur di menu Setelan." />

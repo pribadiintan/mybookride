@@ -2,6 +2,7 @@
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import type { DB } from "./index";
+import { SEED_VERSION } from "./version";
 import * as s from "./schema";
 import { DEFAULT_SETTINGS } from "@/lib/settings-defaults";
 import { jktDate, addDays, fromJkt } from "@/lib/format";
@@ -147,28 +148,17 @@ export async function seed(db: DB, now = new Date()) {
     });
     return id;
   };
-  const superAdmin = addUser({ email: "superadmin@mybookride.test", name: "Sari Admin Sistem", divisionId: 6, roles: ["pemohon", "super_admin"], position: "Administrator Sistem" });
   const adminGa = [
-    addUser({ email: "admin.ga@mybookride.test", name: "Budi Santoso (Admin GA)", divisionId: 5, roles: ["pemohon", "admin_ga"], position: "Koordinator Kendaraan" }),
+    addUser({ email: "admin.ga@mybookride.test", name: "Budi Santoso", divisionId: 5, roles: ["pemohon", "admin_ga"], position: "Koordinator Kendaraan (GA)" }),
     addUser({ email: mkEmail("Rina Lestari", 0), name: "Rina Lestari", divisionId: 5, roles: ["pemohon", "admin_ga"], position: "Staf GA Kendaraan" }),
     addUser({ email: mkEmail("Joko Nugroho", 0), name: "Joko Nugroho", divisionId: 5, roles: ["pemohon", "admin_ga"], position: "Staf GA Kendaraan" }),
   ];
-  usedNames.add("Rina Lestari"); usedNames.add("Joko Nugroho");
-  const mgmt = [
-    addUser({ email: "manajemen@mybookride.test", name: "Hendra Wijaya", divisionId: 1, roles: ["pemohon", "manajemen"], position: "Direktur Operasi" }),
-    addUser({ email: mkEmail("Dewi Kusuma", 0), name: "Dewi Kusuma", divisionId: 3, roles: ["pemohon", "manajemen"], position: "Direktur Keuangan" }),
-  ];
-  usedNames.add("Hendra Wijaya"); usedNames.add("Dewi Kusuma");
-  const leaderAdmins = [
-    addUser({ email: "leader.admin@mybookride.test", name: "Agus Setiawan", divisionId: 5, roles: ["pemohon", "leader_admin"], position: "Kepala General Affair" }),
-    addUser({ email: mkEmail("Maya Permata", 0), name: "Maya Permata", divisionId: 5, roles: ["pemohon", "leader_admin"], position: "Wakil Kepala General Affair" }),
-  ];
-  usedNames.add("Agus Setiawan"); usedNames.add("Maya Permata");
+  usedNames.add("Budi Santoso"); usedNames.add("Rina Lestari"); usedNames.add("Joko Nugroho");
   const leaders = divisions.map((d) => {
     const name = mkName();
     return addUser({ email: d.id === 1 ? "leader@mybookride.test" : `leader.${d.code.toLowerCase()}@mybookride.test`, name, divisionId: d.id, roles: ["pemohon", "leader"], position: `Kepala Divisi ${d.name}` });
   });
-  const demoRequester = addUser({ email: "pemohon@mybookride.test", name: "Rani Pratiwi", divisionId: 1, roles: ["pemohon"], position: "Site Engineer", licenseNo: "SIM-" + between(1000000, 9999999), selfDriveAllowed: true });
+  const demoRequester = addUser({ email: "user@mybookride.test", name: "Rani Pratiwi", divisionId: 1, roles: ["pemohon"], position: "Site Engineer", licenseNo: "SIM-" + between(1000000, 9999999), selfDriveAllowed: true });
   usedNames.add("Rani Pratiwi");
   function mkEmail(name: string, n: number) {
     return `${name.toLowerCase().replace(/[^a-z]+/g, ".")}${n ? n : ""}@mybookride.test`;
@@ -195,8 +185,6 @@ export async function seed(db: DB, now = new Date()) {
   const matrix: (typeof s.approvalMatrix.$inferInsert)[] = [];
   divisions.forEach((d, i) => {
     matrix.push({ divisionId: d.id, level: 1, approverId: leaders[i] });
-    matrix.push({ divisionId: d.id, level: 2, approverId: leaderAdmins[i < 5 ? 0 : 1] });
-    matrix.push({ divisionId: d.id, level: 3, approverId: mgmt[0] });
   });
   await db.insert(s.approvalMatrix).values(matrix);
 
@@ -306,7 +294,7 @@ export async function seed(db: DB, now = new Date()) {
   const activeVehicles = vehicles.filter((v) => v.active);
   const activeDrivers = drivers.filter((d) => d.active);
   const vW = activeVehicles.map((v) => v._w);
-  const requesters = users.filter((u) => u.active && (u.roles ?? []).includes("pemohon") && u.id !== superAdmin);
+  const requesters = users.filter((u) => u.active && (u.roles ?? []).includes("pemohon") && true);
   let voucherSeq = 0;
   const vCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[between(0, 31)]).join("") + "-" + Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[between(0, 31)]).join("");
   const newVoucher = (date: string, used: boolean, bookingId?: number, usedAt?: Date) => {
@@ -372,16 +360,16 @@ export async function seed(db: DB, now = new Date()) {
     const div = bk.divisionId;
     const lv = (l: number) => matrix.find((x) => x.divisionId === div && x.level === l)!.approverId;
     const appTime = (k: number) => new Date(createdAt.getTime() + k * between(1, 10) * hourMs);
-    if (["approved", "assigned", "in_use", "returned"].includes(opts.status) || (opts.status === "pending" && (opts.level || 1) >= 2) || opts.status === "cancelled") {
+    if (["approved", "assigned", "in_use", "returned"].includes(opts.status) || opts.status === "cancelled") {
       approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
     }
-    if (["approved", "assigned", "in_use", "returned"].includes(opts.status)) {
-      approvals.push({ bookingId: id, level: 2, approverId: lv(2), decision: "approved", note: "", decidedAt: appTime(2) });
+    if (["assigned", "in_use", "returned"].includes(opts.status)) {
+      approvals.push({ bookingId: id, level: 2, approverId: bk.assignedById || adminGa[0], decision: "approved", note: "", decidedAt: bk.assignedAt || appTime(2) });
     }
     if (opts.status === "rejected") {
       const l = r() < 0.6 ? 1 : 2;
       if (l === 2) approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
-      approvals.push({ bookingId: id, level: l, approverId: lv(l), decision: "rejected", note: pick(["Bisa memakai rapat daring", "Kendaraan untuk keperluan ini tidak dianggarkan", "Gabungkan dengan perjalanan tim lain", "Jadwal bentrok dengan prioritas proyek"]), decidedAt: appTime(l) });
+      approvals.push({ bookingId: id, level: l, approverId: l === 1 ? lv(1) : adminGa[0], decision: "rejected", note: pick(["Bisa memakai rapat daring", "Kendaraan untuk keperluan ini tidak dianggarkan", "Gabungkan dengan perjalanan tim lain", "Jadwal bentrok dengan prioritas proyek"]), decidedAt: appTime(l) });
       bk.currentLevel = l;
     }
     if (opts.status === "revise") {
@@ -412,7 +400,7 @@ export async function seed(db: DB, now = new Date()) {
             reviewNote: costMode === "rejected" ? "Struk tol tidak dilampirkan, mohon unggah ulang" : "",
           });
         }
-        if (opts.rated ?? r() < 0.88) {
+        if (opts.rated ?? (u.id === demoRequester || adminGa.includes(u.id) || leaders.includes(u.id) || r() < 0.88)) {
           bk.ratingDriver = bk.driverId ? weighted([0.2, 0.3, 1, 3, 5]) + 1 : null;
           bk.ratingGa = weighted([0.1, 0.2, 1, 3, 4]) + 1;
           bk.ratingNote = r() < 0.2 ? pick(["Driver tepat waktu", "Mobil bersih", "Penjemputan agak terlambat", "AC kurang dingin"]) : "";
@@ -483,7 +471,7 @@ export async function seed(db: DB, now = new Date()) {
   for (let k = 0; k < 8; k++) {
     const start = timeOn(addDays(today, between(1, 8)), between(6, 14), pick([0, 30]));
     const createdAt = new Date(nowMs - (k < 2 ? between(4, 9) * 24 : between(4, 40)) * hourMs);
-    makeBooking({ start, end: new Date(start.getTime() + between(2, 8) * hourMs), status: "pending", level: 2, createdAt });
+    makeBooking({ start, end: new Date(start.getTime() + between(2, 8) * hourMs), status: "approved", createdAt });
   }
   for (let k = 0; k < 4; k++) {
     const start = timeOn(addDays(today, between(2, 7)), between(7, 12));
@@ -559,5 +547,7 @@ export async function seed(db: DB, now = new Date()) {
   }
   await db.insert(s.settings).values({ id: 1, data: DEFAULT_SETTINGS });
   await db.insert(s.meta).values({ key: "seeded", value: now.toISOString() });
+  await db.delete(s.meta).where(sql`key = 'seed_version'`);
+  await db.insert(s.meta).values({ key: "seed_version", value: SEED_VERSION });
   return { users: users.length, vehicles: vehicles.length, drivers: drivers.length, bookings: bookings.length };
 }

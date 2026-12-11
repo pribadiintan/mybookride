@@ -9,7 +9,7 @@ export const metadata = { title: "Karyawan" };
 
 export default async function Employees({ searchParams }: { searchParams: Promise<{ q?: string; div?: string; role?: string; page?: string }> }) {
   const sp = await searchParams;
-  const me = await requireRole("admin_ga", "super_admin");
+  const me = await requireRole("admin_ga");
   const db = await getDb();
   const divs = await db.select().from(s.divisions).orderBy(s.divisions.code);
   const per = 30;
@@ -38,7 +38,7 @@ export default async function Employees({ searchParams }: { searchParams: Promis
       <Table head={["Nama", "Email", "Divisi", "No. HP", "SIM / setir sendiri", "Peran", "Status"]} empty={!rows.length}>
         {rows.map(({ u, div }) => (
           <tr key={u.id} className="hover:bg-slate-50">
-            <td className={td}><Link href={`/master/karyawan/${u.id}`} className="font-medium text-teal-700 hover:underline">{u.name}</Link><div className="text-xs text-slate-500">{u.empNo} · {u.position}</div></td>
+            <td className={td}><Link href={`/master/karyawan/${u.id}`} className="font-medium text-brand-700 hover:underline">{u.name}</Link><div className="text-xs text-slate-500">{u.empNo} · {u.position}</div></td>
             <td className={`${td} text-xs`}>{u.email}</td>
             <td className={td}>{div}</td>
             <td className={`${td} text-xs`}>{priv ? u.phone : maskPhone(u.phone)}</td>

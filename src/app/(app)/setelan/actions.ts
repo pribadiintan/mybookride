@@ -7,13 +7,13 @@ import { getSettings, saveSettings } from "@/lib/settings";
 import { seed } from "@/db/seed";
 
 export async function updateSettings(fd: FormData) {
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   const cur = await getSettings();
   const n = (k: string, min: number, max: number) => Math.min(max, Math.max(min, Number(fd.get(k) ?? 0)));
   await saveSettings({
     ...cur,
     companyName: String(fd.get("companyName") || cur.companyName),
-    approvalLevels: n("approvalLevels", 1, 3),
+    approvalLevels: 1,
     operatingStart: String(fd.get("operatingStart") || cur.operatingStart),
     operatingEnd: String(fd.get("operatingEnd") || cur.operatingEnd),
     maxPassengers: n("maxPassengers", 1, 20),
@@ -32,7 +32,7 @@ export async function updateSettings(fd: FormData) {
 }
 
 export async function updateMatrix(fd: FormData) {
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   const db = await getDb();
   const rows: (typeof s.approvalMatrix.$inferInsert)[] = [];
   for (const [k, v] of fd.entries()) {
@@ -46,7 +46,7 @@ export async function updateMatrix(fd: FormData) {
 }
 
 export async function resetDemo(fd: FormData) {
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   if (String(fd.get("confirm")) !== "RESET") redirect("/setelan?err=reset");
   const db = await getDb();
   resetInstalledCache();

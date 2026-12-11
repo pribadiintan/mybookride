@@ -8,7 +8,7 @@ import { availabilityForSlot, docFlags } from "@/lib/domain";
 import { availableVouchers, recentLoad, carpoolCandidates } from "@/lib/assign";
 import { Card, PageHeader, Badge, btn, input, Alert } from "@/components/ui";
 import { fmtDateTime, rupiah, TRAVEL_LABEL, DRIVE_LABEL, SHIFT_LABEL, jktDate, fmtDate, num } from "@/lib/format";
-import { assignBooking } from "../actions";
+import { assignBooking, gaDecline } from "../actions";
 
 export default async function AssignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string }> }) {
   const { id } = await params;
@@ -27,8 +27,8 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
   if (b.status !== "approved")
     return (
       <>
-        <PageHeader title={`Penugasan ${b.code}`} />
-        <Alert tone="sky">Booking ini tidak sedang menunggu penugasan. <Link className="underline" href={`/booking/${b.id}`}>Lihat detail</Link></Alert>
+        <PageHeader title={`Approval Admin GA · ${b.code}`} />
+        <Alert tone="sky">Booking ini tidak sedang menunggu approval Admin GA. <Link className="underline" href={`/booking/${b.id}`}>Lihat detail</Link></Alert>
       </>
     );
   const a = await availabilityForSlot(b.startAt, b.endAt, settings);
@@ -85,7 +85,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
 
   return (
     <>
-      <PageHeader title={`Penugasan ${b.code}`} subtitle={<Link href={`/booking/${b.id}`} className="text-teal-700 hover:underline">Lihat detail booking</Link>} />
+      <PageHeader title={`Approval Admin GA · ${b.code}`} subtitle={<Link href={`/booking/${b.id}`} className="text-brand-700 hover:underline">Lihat detail booking & riwayat approval</Link>} />
       {sp.err && <div className="mb-4"><Alert tone="red">{sp.err}</Alert></div>}
       <Card className="mb-4">
         <div className="grid gap-3 text-sm sm:grid-cols-4">
@@ -134,7 +134,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
           ) : (
             <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
               {scoredV.map(({ v, reasons }, i) => (
-                <label key={v.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-sm has-[:checked]:border-teal-600 has-[:checked]:bg-teal-50">
+                <label key={v.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
                   <input type="radio" name="vehicleId" value={v.id} defaultChecked={i === 0} className="mt-1" required />
                   <span className="flex-1">
                     <span className="flex items-center gap-2 font-medium text-slate-800">{v.plate} {i < 3 && <Badge tone="emerald">Rekomendasi</Badge>}</span>
@@ -155,7 +155,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
               ) : (
                 <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
                   {scoredD.map(({ d, reasons, hours }, i) => (
-                    <label key={d.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-sm has-[:checked]:border-teal-600 has-[:checked]:bg-teal-50">
+                    <label key={d.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
                       <input type="radio" name="driverId" value={d.id} defaultChecked={i === 0} className="mt-1" required />
                       <span className="flex-1">
                         <span className="flex items-center gap-2 font-medium text-slate-800">{d.name} {i < 2 && <Badge tone="emerald">Rekomendasi</Badge>}</span>
@@ -182,9 +182,21 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
           </Card>
           <Card title="Catatan untuk pemohon & driver">
             <textarea name="note" rows={2} className={input} placeholder="Opsional, mis. titik jemput" />
-            <button className={`${btn.primary} mt-3 w-full`} disabled={scoredV.length === 0}>Tugaskan & terbitkan SPK</button>
+            <button className={`${btn.primary} mt-3 w-full`} disabled={scoredV.length === 0}>Setujui, tugaskan & terbitkan SPK</button>
+          </Card>
+          <Card title="Tidak disetujui?">
+            <div className="space-y-2">
+              <input form="decline" name="note" placeholder="Catatan untuk pemohon (wajib)" className={input} />
+              <div className="flex gap-2">
+                <button form="decline" name="decision" value="revise" className={btn.warn}>Minta revisi</button>
+                <button form="decline" name="decision" value="rejected" className={btn.danger}>Tolak</button>
+              </div>
+            </div>
           </Card>
         </div>
+      </form>
+      <form id="decline" action={gaDecline}>
+        <input type="hidden" name="id" value={b.id} />
       </form>
     </>
   );

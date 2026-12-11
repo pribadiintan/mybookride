@@ -26,6 +26,7 @@ export function getDb(): Promise<DB> {
   return g.__db;
 }
 
+import { SEED_VERSION } from "./version";
 let installedCache = false;
 export function resetInstalledCache() {
   installedCache = false;
@@ -35,8 +36,8 @@ export async function isInstalled(db: DB): Promise<boolean> {
   const r = (await db.execute(sql`select to_regclass('mbr.app_meta') as t`)) as unknown;
   const rows = Array.isArray(r) ? r : (r as { rows: { t: string | null }[] }).rows;
   if (!rows?.[0]?.t) return false;
-  const seeded = await db.select().from(schema.meta).where(sql`key = 'seeded'`);
-  installedCache = seeded.length > 0;
+  const ver = await db.select().from(schema.meta).where(sql`key = 'seed_version'`);
+  installedCache = ver[0]?.value === SEED_VERSION;
   return installedCache;
 }
 

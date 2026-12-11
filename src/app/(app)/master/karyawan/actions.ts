@@ -6,16 +6,16 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireRole, canSeePrivate } from "@/lib/auth";
 
-const ROLES = ["pemohon", "leader", "leader_admin", "admin_ga", "manajemen", "super_admin"];
+const ROLES = ["pemohon", "leader", "admin_ga"];
 
 export async function saveUser(fd: FormData) {
-  const me = await requireRole("admin_ga", "super_admin");
+  const me = await requireRole("admin_ga");
   const db = await getDb();
   const id = Number(fd.get("id") || 0);
   const email = String(fd.get("email") || "").trim().toLowerCase();
   const name = String(fd.get("name") || "").trim();
   if (!email || !name) redirect(`/master/karyawan/${id || "baru"}?err=wajib`);
-  const roles = me.roles.includes("super_admin") ? ROLES.filter((r) => fd.get(`role_${r}`) === "on") : undefined;
+  const roles = me.roles.includes("admin_ga") ? ROLES.filter((r) => fd.get(`role_${r}`) === "on") : undefined;
   const v: Partial<typeof s.users.$inferInsert> = {
     name, email, empNo: String(fd.get("empNo") || ""), position: String(fd.get("position") || "Staf"),
     divisionId: Number(fd.get("divisionId")) || null, selfDriveAllowed: fd.get("selfDriveAllowed") === "on", active: fd.get("active") === "on",
@@ -41,7 +41,7 @@ export async function saveUser(fd: FormData) {
 }
 
 export async function importUsers(_: unknown, fd: FormData) {
-  await requireRole("admin_ga", "super_admin");
+  await requireRole("admin_ga");
   const db = await getDb();
   const file = fd.get("file") as File | null;
   const text = file && file.size ? await file.text() : String(fd.get("text") || "");

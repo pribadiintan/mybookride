@@ -22,7 +22,7 @@ export default async function Drivers() {
           const simBad = d.licenseExpiry && d.licenseExpiry < today, simSoon = d.licenseExpiry && d.licenseExpiry < addDays(today, 30);
           return (
             <tr key={d.id} className="hover:bg-slate-50">
-              <td className={td}><Link href={`/master/driver/${d.id}`} className="font-medium text-teal-700 hover:underline">{d.name}</Link><div className="text-xs text-slate-500">{d.empNo}</div></td>
+              <td className={td}><Link href={`/master/driver/${d.id}`} className="font-medium text-brand-700 hover:underline">{d.name}</Link><div className="text-xs text-slate-500">{d.empNo}</div></td>
               <td className={td}>{d.phone}</td>
               <td className={`${td} text-xs`}>{d.licenseType} · {d.licenseNo}<br />{simBad ? <Badge tone="red">SIM kedaluwarsa {fmtDate(d.licenseExpiry)}</Badge> : simSoon ? <Badge tone="amber">SIM s/d {fmtDate(d.licenseExpiry)}</Badge> : <span className="text-slate-500">s/d {fmtDate(d.licenseExpiry)}</span>}</td>
               <td className={`${td} text-xs`}>{SHIFT_LABEL[d.shift]}</td>

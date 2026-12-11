@@ -38,7 +38,7 @@ export default async function Vehicles({ searchParams }: { searchParams: Promise
           const f = docFlags(v, settings.docReminderDays).filter((x) => x.state !== "ok");
           return (
             <tr key={v.id} className="hover:bg-slate-50">
-              <td className={td}><Link className="font-medium text-teal-700 hover:underline" href={`/master/kendaraan/${v.id}`}>{v.plate}</Link></td>
+              <td className={td}><Link className="font-medium text-brand-700 hover:underline" href={`/master/kendaraan/${v.id}`}>{v.plate}</Link></td>
               <td className={td}>{v.brand} {v.model}<div className="text-xs text-slate-500">{v.type} · {v.seats} kursi · {v.color}</div></td>
               <td className={td}>{v.year}</td>
               <td className={`${td} text-xs`}>{v.chassisNo}<br />{v.engineNo}</td>

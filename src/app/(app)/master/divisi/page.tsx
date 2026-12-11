@@ -8,7 +8,7 @@ export const metadata = { title: "Divisi & cost center" };
 
 async function saveDivision(fd: FormData) {
   "use server";
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   const db = await getDb();
   const id = Number(fd.get("id") || 0);
   const v = { code: String(fd.get("code") || "").trim(), name: String(fd.get("name") || "").trim(), costCenter: String(fd.get("costCenter") || "").trim(), monthlyBudget: Math.max(0, Number(fd.get("monthlyBudget") || 0)) };
@@ -19,7 +19,7 @@ async function saveDivision(fd: FormData) {
 }
 
 export default async function Divisions() {
-  await requireRole("super_admin");
+  await requireRole("admin_ga");
   const db = await getDb();
   const rows = await db.select().from(s.divisions).orderBy(asc(s.divisions.code));
   return (

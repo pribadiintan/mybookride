@@ -28,7 +28,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   const isOwner = b.requesterId === user.id;
   const isGa = hasRole(user, "admin_ga");
   const isApproverAny = matrix.some((m) => m.approverId === user.id);
-  if (!(isOwner || isGa || isApproverAny || hasRole(user, "manajemen", "super_admin"))) notFound();
+  if (!(isOwner || isGa || isApproverAny || hasRole(user, "admin_ga"))) notFound();
 
   const [vehicle] = b.vehicleId ? await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId)) : [];
   const [driver] = b.driverId ? await db.select().from(s.drivers).where(eq(s.drivers.id, b.driverId)) : [];
@@ -65,7 +65,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   approvals.forEach(({ a, name }) =>
     events.push({
       at: a.decidedAt,
-      title: `${a.decision === "approved" ? "Disetujui" : a.decision === "rejected" ? "Ditolak" : "Diminta revisi"} · lapis ${a.level}`,
+      title: `${a.decision === "approved" ? "Disetujui" : a.decision === "rejected" ? "Ditolak" : "Diminta revisi"} · ${a.level === 1 ? "Leader" : "Admin GA"}`,
       body: `${name}${a.note ? ` — “${a.note}”` : ""}`,
       tone: a.decision === "approved" ? "emerald" : a.decision === "rejected" ? "red" : "orange",
     })
@@ -88,11 +88,11 @@ export default async function BookingDetail({ params, searchParams }: { params: 
     <>
       <PageHeader
         title={`${b.code}`}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={status} />{b.status === "pending" && <span>Lapis {b.currentLevel} · menunggu {currentApproverName?.name}</span>}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={status} />{b.status === "pending" && <span>menunggu {currentApproverName?.name}</span>}</span>}
         actions={
           <>
             {isOwner && b.status === "revise" && <Link href={`/booking/${b.id}/ubah`} className={btn.primary}>Revisi & kirim ulang</Link>}
-            {isGa && b.status === "approved" && <Link href={`/penugasan/${b.id}`} className={btn.primary}>Tugaskan kendaraan</Link>}
+            {isGa && b.status === "approved" && <Link href={`/penugasan/${b.id}`} className={btn.primary}>Proses approval Admin GA</Link>}
             {isGa && ["assigned", "in_use"].includes(b.status) && vehicle && <Link href={`/scan/${vehicle.qrToken}`} className={btn.primary}>Serah terima</Link>}
             {["assigned", "in_use", "returned"].includes(b.status) && <Link href={`/booking/${b.id}/spk`} className={btn.secondary}>SPK</Link>}
             {["in_use", "returned"].includes(b.status) && (isOwner || isGa) && <Link href={`/insiden/baru?booking=${b.id}`} className={btn.secondary}>Laporkan insiden</Link>}
@@ -100,18 +100,18 @@ export default async function BookingDetail({ params, searchParams }: { params: 
         }
       />
       {sp.ok === "baru" && <div className="mb-4"><Alert tone="emerald">Pengajuan terkirim. Anda akan mendapat notifikasi setiap ada keputusan.</Alert></div>}
-      {sp.ok === "revisi" && <div className="mb-4"><Alert tone="emerald">Revisi terkirim dan kembali ke approval lapis 1.</Alert></div>}
+      {sp.ok === "revisi" && <div className="mb-4"><Alert tone="emerald">Revisi terkirim dan kembali ke approval Leader.</Alert></div>}
       {sp.ok === "rating" && <div className="mb-4"><Alert tone="emerald">Terima kasih atas penilaiannya.</Alert></div>}
       {sp.err === "catatan" && <div className="mb-4"><Alert tone="red">Catatan wajib diisi saat menolak atau meminta revisi.</Alert></div>}
       {status === "overdue" && <div className="mb-4"><Alert tone="red">Kendaraan terlambat kembali sejak {fmtDateTime(b.endAt)}.</Alert></div>}
       {b.status === "pending" && waitingDays >= settings.staleApprovalDays && (
-        <div className="mb-4"><Alert>Pengajuan ini sudah menunggu {Math.floor(waitingDays)} hari di lapis {b.currentLevel}. Tidak ada persetujuan otomatis; approver sudah diingatkan lewat notifikasi.</Alert></div>
+        <div className="mb-4"><Alert>Pengajuan ini sudah menunggu {Math.floor(waitingDays)} hari di Leader. Tidak ada persetujuan otomatis; approver sudah diingatkan lewat notifikasi.</Alert></div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {canDecide && (
-            <Card title={`Keputusan Anda · approval lapis ${b.currentLevel}`} className="border-amber-300 ring-1 ring-amber-200">
+            <Card title="Keputusan Anda sebagai Leader" className="border-amber-300 ring-1 ring-amber-200">
               <form action={decide} className="space-y-3">
                 <input type="hidden" name="id" value={b.id} />
                 <textarea name="note" rows={2} placeholder="Catatan (wajib jika menolak atau minta revisi)" className={input} />
@@ -135,7 +135,6 @@ export default async function BookingDetail({ params, searchParams }: { params: 
               <Item k="Divisi / cost center" v={`${division.name} · ${division.costCenter}`} />
               {canSeePrivate(user) && <Item k="Kontak pemohon" v={requester.phone} />}
               {!canSeePrivate(user) && isGa === false && !isOwner && <Item k="Kontak pemohon" v={maskPhone(requester.phone)} />}
-              {b.estimateKm > 0 && <Item k="Perkiraan jarak" v={`${num(b.estimateKm)} km`} />}
             </dl>
           </Card>
           <Card title="Riwayat status">
@@ -147,10 +146,17 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                   <div className="text-xs text-slate-500">{fmtDateTime(e.at)}{e.body ? ` · ${e.body}` : ""}</div>
                 </li>
               ))}
+              {b.status === "approved" && (
+                <li>
+                  <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-sky-500 bg-white" />
+                  <div className="text-sm font-medium text-sky-800">Menunggu approval Admin GA</div>
+                  <div className="text-xs text-slate-500">Admin GA menyetujui sekaligus menugaskan kendaraan & driver</div>
+                </li>
+              )}
               {b.status === "pending" && (
                 <li>
                   <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-amber-500 bg-white" />
-                  <div className="text-sm font-medium text-amber-800">Menunggu approval lapis {b.currentLevel}</div>
+                  <div className="text-sm font-medium text-amber-800">Menunggu approval Leader</div>
                   <div className="text-xs text-slate-500">{currentApproverName?.name}</div>
                 </li>
               )}
@@ -203,7 +209,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 {driver ? (
                   <div className="rounded-lg bg-slate-50 p-3">
                     <div className="font-medium text-slate-800">{driver.name}</div>
-                    <a href={`tel:${driver.phone}`} className="text-teal-700 hover:underline">{driver.phone}</a>
+                    <a href={`tel:${driver.phone}`} className="text-brand-700 hover:underline">{driver.phone}</a>
                   </div>
                 ) : (
                   <div className="text-xs text-slate-500">Setir sendiri</div>
@@ -212,7 +218,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 {km > 0 && <div className="text-xs text-slate-600">Jarak tempuh: <b>{num(km)} km</b></div>}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">{["pending", "approved", "revise"].includes(b.status) ? "Belum ditugaskan. Admin GA menentukan kendaraan dan driver setelah booking disetujui." : "-"}</p>
+              <p className="text-sm text-slate-500">{["pending", "approved", "revise"].includes(b.status) ? "Belum ditugaskan. Admin GA menentukan kendaraan dan driver saat approval." : "-"}</p>
             )}
           </Card>
           {checkout && (
@@ -231,7 +237,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           {incidents.length > 0 && (
             <Card title="Insiden">
               {incidents.map((i) => (
-                <Link key={i.id} href={`/insiden/${i.id}`} className="block text-sm text-teal-700 hover:underline">{i.type} · {i.description}</Link>
+                <Link key={i.id} href={`/insiden/${i.id}`} className="block text-sm text-brand-700 hover:underline">{i.type} · {i.description}</Link>
               ))}
             </Card>
           )}

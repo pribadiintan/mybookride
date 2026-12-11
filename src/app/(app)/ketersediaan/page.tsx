@@ -38,7 +38,7 @@ export default async function Availability({ searchParams }: { searchParams: Pro
       <PageHeader title="Ketersediaan" subtitle={`Status per ${fmtDateTime(now)} WIB. Data diperbarui setiap kali halaman dibuka.`} />
       <div className="mb-4 flex gap-1 border-b border-slate-200">
         {tabs.map(([k, l]) => (
-          <Link key={k} href={`/ketersediaan?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-teal-700 text-teal-800" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+          <Link key={k} href={`/ketersediaan?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
             {l}
           </Link>
         ))}
@@ -184,7 +184,7 @@ function DriversTab({ snap, sp }: { snap: Awaited<ReturnType<typeof fleetSnapsho
           ["leave", "Cuti/sakit", counts("leave")],
           ["inactive", "Nonaktif", counts("inactive")],
         ].map(([k, l, c]) => (
-          <Link key={String(k)} href={`/ketersediaan?tab=driver${k ? `&status=${k}` : ""}`} className={`rounded-full border px-3 py-1 ${(sp.status || "") === k ? "border-teal-700 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>
+          <Link key={String(k)} href={`/ketersediaan?tab=driver${k ? `&status=${k}` : ""}`} className={`rounded-full border px-3 py-1 ${(sp.status || "") === k ? "border-brand-700 bg-brand-50 text-brand-800" : "border-slate-300 bg-white text-slate-600"}`}>
             {l} <span className="tabular-nums">({c})</span>
           </Link>
         ))}
@@ -197,7 +197,7 @@ function DriversTab({ snap, sp }: { snap: Awaited<ReturnType<typeof fleetSnapsho
               <div className="text-xs text-slate-500">{d.empNo}</div>
             </td>
             <td className={td}>
-              <a href={`tel:${d.phone}`} className="text-teal-700 hover:underline">
+              <a href={`tel:${d.phone}`} className="text-brand-700 hover:underline">
                 {d.phone}
               </a>
             </td>

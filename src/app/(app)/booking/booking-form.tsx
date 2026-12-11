@@ -68,9 +68,6 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, destination
               <option value="group">Perjalanan grup / beberapa tujuan</option>
             </select>
           </Field>
-          <Field label="Perkiraan jarak (km, pulang pergi)" hint="Opsional, membantu estimasi biaya.">
-            <input type="number" min={0} name="estimateKm" defaultValue={init.estimateKm || ""} className={input} />
-          </Field>
           <Field label="Tujuan" className="sm:col-span-2">
             <input name="destination" required list="dest-list" defaultValue={init.destination} placeholder="Mis. Proyek Gedung Kuningan" className={input} />
             <datalist id="dest-list">
@@ -94,7 +91,7 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, destination
           <button disabled={pending || !!blocked} className={btn.primary}>
             {pending ? "Mengirim…" : init.id ? "Kirim ulang untuk approval" : "Ajukan booking"}
           </button>
-          <span className="text-xs text-slate-500">Kendaraan dan driver akan ditentukan Admin GA setelah disetujui.</span>
+          <span className="text-xs text-slate-500">Kendaraan dan driver ditentukan Admin GA saat approval.</span>
         </div>
       </form>
 
@@ -130,7 +127,7 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, destination
           )}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-sm">
-          <b className="text-slate-800">Alur:</b> pengajuan → approval Leader Employee → approval Leader Admin → Admin GA menugaskan kendaraan & driver → serah terima (scan QR) → kembali → laporan biaya & penilaian.
+          <b className="text-slate-800">Alur:</b> pengajuan → approval Leader → approval Admin GA (sekaligus penugasan kendaraan & driver) → serah terima (scan QR) → kembali → laporan biaya & penilaian.
         </div>
       </aside>
     </div>

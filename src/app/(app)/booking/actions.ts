@@ -75,7 +75,7 @@ export async function saveBooking(_: unknown, fd: FormData) {
   }
   if (errors.length) return { errors };
 
-  const lvl = await nextLevel(user.divisionId!, user.id, 1, settings.approvalLevels);
+  const lvl = await nextLevel(user.divisionId!, user.id, 1, 1);
   const status = lvl ? "pending" : "approved";
   const values = {
     passengers, driveMode, travelType, destination, purpose, estimateKm,
@@ -96,7 +96,7 @@ export async function saveBooking(_: unknown, fd: FormData) {
     bookingId = row.id;
   }
   if (lvl) await notify([lvl.approverId], "Pengajuan booking menunggu approval Anda", `${user.name} · ${destination} · ${fmtDateTime(start!)}`, `/booking/${bookingId}`);
-  else await notify(await adminGaIds(), "Booking disetujui, menunggu penugasan", `${destination} · ${fmtDateTime(start!)}`, `/penugasan/${bookingId}`);
+  else await notify(await adminGaIds(), "Booking menunggu approval Admin GA", `${destination} · ${fmtDateTime(start!)}`, `/penugasan/${bookingId}`);
   revalidatePath("/", "layout");
   redirect(`/booking/${bookingId}?ok=${id ? "revisi" : "baru"}`);
 }
@@ -134,15 +134,15 @@ export async function decide(fd: FormData) {
   await db.insert(s.approvals).values({ bookingId: id, level: b.currentLevel, approverId: user.id, decision, note });
   const where = `${b.code} · ${b.destination}`;
   if (decision === "approved") {
-    const nl = await nextLevel(b.divisionId, b.requesterId, b.currentLevel + 1, settings.approvalLevels);
+    const nl = await nextLevel(b.divisionId, b.requesterId, b.currentLevel + 1, 1);
     if (nl) {
       await db.update(s.bookings).set({ currentLevel: nl.level, updatedAt: new Date() }).where(eq(s.bookings.id, id));
       await notify([nl.approverId], `Pengajuan menunggu approval lapis ${nl.level}`, where, `/booking/${id}`);
       await notify([b.requesterId], `Disetujui lapis ${b.currentLevel}, lanjut ke lapis ${nl.level}`, where, `/booking/${id}`);
     } else {
       await db.update(s.bookings).set({ status: "approved", updatedAt: new Date() }).where(eq(s.bookings.id, id));
-      await notify([b.requesterId], "Booking disetujui, menunggu penugasan kendaraan", where, `/booking/${id}`);
-      await notify(await adminGaIds(), "Booking disetujui, menunggu penugasan", where, `/penugasan/${id}`);
+      await notify([b.requesterId], "Disetujui Leader, menunggu approval Admin GA", where, `/booking/${id}`);
+      await notify(await adminGaIds(), "Booking menunggu approval Admin GA", where, `/penugasan/${id}`);
     }
   } else if (decision === "rejected") {
     await db.update(s.bookings).set({ status: "rejected", updatedAt: new Date() }).where(eq(s.bookings.id, id));

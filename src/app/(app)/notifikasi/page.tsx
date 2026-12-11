@@ -28,9 +28,9 @@ export default async function Notifications() {
       ) : (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           {rows.map((n) => (
-            <li key={n.id} className={n.read ? "" : "bg-teal-50/50"}>
+            <li key={n.id} className={n.read ? "" : "bg-brand-50/50"}>
               <Link href={n.link} className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50">
-                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-slate-200" : "bg-teal-600"}`} />
+                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-slate-200" : "bg-brand-600"}`} />
                 <span>
                   <span className="block text-sm font-medium text-slate-800">{n.title}</span>
                   <span className="block text-xs text-slate-500">{n.body} · {fmtDateTime(n.createdAt)}</span>

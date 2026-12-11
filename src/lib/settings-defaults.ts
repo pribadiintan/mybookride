@@ -17,7 +17,7 @@ export type AppSettings = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   companyName: "PT Contoh Nusantara (data dummy)",
-  approvalLevels: 2,
+  approvalLevels: 1,
   operatingStart: "06:00",
   operatingEnd: "21:00",
   maxPassengers: 7,

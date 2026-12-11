@@ -45,7 +45,7 @@ export default async function Handover({ searchParams }: { searchParams: Promise
           <tr key={b.id}>
             <td className={`${td} text-xs`}>{fmtDateTime(b.startAt)}{b.startAt < now && <div className="mt-1"><Badge tone="amber">Sudah lewat jam berangkat</Badge></div>}</td>
             <td className={td}><b>{plate}</b><div className="text-xs text-slate-500">{model}</div></td>
-            <td className={td}><Link className="text-teal-700 hover:underline" href={`/booking/${b.id}`}>{name}</Link><div className="text-xs text-slate-500">{b.destination}</div></td>
+            <td className={td}><Link className="text-brand-700 hover:underline" href={`/booking/${b.id}`}>{name}</Link><div className="text-xs text-slate-500">{b.destination}</div></td>
             <td className={td}>{driver || "Setir sendiri"}</td>
             <td className={td}><Link href={`/scan/${token}`} className={btn.small}>Check-out</Link></td>
           </tr>
@@ -60,7 +60,7 @@ export default async function Handover({ searchParams }: { searchParams: Promise
             <tr key={b.id} className={late ? "bg-red-50/50" : ""}>
               <td className={`${td} text-xs`}>{fmtDateTime(b.endAt)}{late && <div className="mt-1"><Badge tone="red">Terlambat {Math.round((now.getTime() - b.endAt.getTime()) / 3600000)} jam</Badge></div>}</td>
               <td className={td}><b>{plate}</b><div className="text-xs text-slate-500">{model}</div></td>
-              <td className={td}><Link className="text-teal-700 hover:underline" href={`/booking/${b.id}`}>{name}</Link><div className="text-xs text-slate-500">{b.destination}</div></td>
+              <td className={td}><Link className="text-brand-700 hover:underline" href={`/booking/${b.id}`}>{name}</Link><div className="text-xs text-slate-500">{b.destination}</div></td>
               <td className={td}>{driver || "Setir sendiri"}</td>
               <td className={td}><Link href={`/scan/${token}`} className={btn.small}>Check-in</Link></td>
             </tr>

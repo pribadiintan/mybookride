@@ -11,7 +11,7 @@ const SEV_TONE: Record<string, string> = { ringan: "slate", sedang: "amber", ber
 export default async function Incidents() {
   const user = await requireUser();
   const db = await getDb();
-  const all = hasRole(user, "admin_ga", "manajemen");
+  const all = hasRole(user, "admin_ga");
   const q = db
     .select({ i: s.incidents, plate: s.vehicles.plate, reporter: s.users.name, code: s.bookings.code })
     .from(s.incidents)
@@ -28,7 +28,7 @@ export default async function Incidents() {
             <td className={`${td} text-xs`}>{fmtDateTime(i.occurredAt)}</td>
             <td className={td}>{plate}{code && <div className="text-xs text-slate-500">{code}</div>}</td>
             <td className={td}><span className="capitalize">{i.type}</span> <Badge tone={SEV_TONE[i.severity]}>{i.severity}</Badge></td>
-            <td className={td}><Link href={`/insiden/${i.id}`} className="block max-w-xs truncate text-teal-700 hover:underline">{i.description}</Link></td>
+            <td className={td}><Link href={`/insiden/${i.id}`} className="block max-w-xs truncate text-brand-700 hover:underline">{i.description}</Link></td>
             <td className={td}>{reporter}</td>
             <td className={td}>{i.repairCost ? rupiah(i.repairCost) : "-"}</td>
             <td className={td}><Badge tone={i.status === "open" ? "amber" : "emerald"}>{i.status === "open" ? "Terbuka" : "Selesai"}</Badge></td>

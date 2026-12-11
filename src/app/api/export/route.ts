@@ -4,7 +4,7 @@ import { jktDate } from "@/lib/format";
 
 export async function GET(req: Request) {
   const user = await getUser();
-  if (!user || !hasRole(user, "manajemen", "admin_ga", "super_admin")) return new Response("Tidak diizinkan", { status: 403 });
+  if (!user || !hasRole(user, "admin_ga")) return new Response("Tidak diizinkan", { status: 403 });
   const url = new URL(req.url);
   const type = url.searchParams.get("type") || "kendaraan";
   const ym = url.searchParams.get("bulan") || jktDate().slice(0, 7);

@@ -25,7 +25,7 @@ export const divisions = mbr.table("divisions", {
   active: boolean("active").notNull().default(true),
 });
 
-// roles: pemohon, leader, leader_admin, admin_ga, manajemen, super_admin
+// roles: pemohon (User), leader, admin_ga (Admin GA = super user)
 export const users = mbr.table(
   "users",
   {

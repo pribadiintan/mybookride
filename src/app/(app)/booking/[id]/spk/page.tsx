@@ -21,7 +21,7 @@ export default async function Spk({ params }: { params: Promise<{ id: string }> 
     .innerJoin(s.divisions, eq(s.divisions.id, s.bookings.divisionId))
     .where(eq(s.bookings.id, Number(id)));
   if (!row || !row.b.vehicleId) notFound();
-  if (!(row.b.requesterId === user.id || hasRole(user, "admin_ga", "manajemen", "super_admin", "leader", "leader_admin"))) notFound();
+  if (!(row.b.requesterId === user.id || hasRole(user, "admin_ga", "leader"))) notFound();
   const { b, u, d } = row;
   const [v] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId!));
   const [dr] = b.driverId ? await db.select().from(s.drivers).where(eq(s.drivers.id, b.driverId)) : [];
