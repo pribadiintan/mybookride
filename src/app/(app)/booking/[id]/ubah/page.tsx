@@ -6,7 +6,6 @@ import { getDb, schema as s } from "@/db";
 import { PageHeader, Alert } from "@/components/ui";
 import { BookingForm } from "../../booking-form";
 import { toLocalInput } from "@/lib/format";
-import { DEST_SUGGESTIONS } from "../../destinations";
 
 export default async function EditBooking({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,7 +28,7 @@ export default async function EditBooking({ params }: { params: Promise<{ id: st
         init={{ id: b.id, startAt: toLocalInput(b.startAt), endAt: toLocalInput(b.endAt), passengers: b.passengers, driveMode: b.driveMode, travelType: b.travelType, destination: b.destination, purpose: b.purpose, estimateKm: b.estimateKm }}
         maxPassengers={settings.maxPassengers}
         selfDriveAllowed={user.selfDriveAllowed}
-        destinations={DEST_SUGGESTIONS}
+        detail={user.roles.includes("admin_ga")}
       />
     </>
   );

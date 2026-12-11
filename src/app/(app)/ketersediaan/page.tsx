@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
-import { requireUser, canSeePrivate } from "@/lib/auth";
+import { requireRole, canSeePrivate } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { fleetSnapshot, docFlags, hasBlockingDocs, loadMaintenance } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
@@ -16,7 +16,7 @@ type SP = { tab?: string; status?: string; type?: string; q?: string; page?: str
 
 export default async function Availability({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const user = await requireUser();
+  const user = await requireRole("admin_ga");
   const settings = await getSettings();
   const tab = sp.tab || "kendaraan";
   const now = new Date();

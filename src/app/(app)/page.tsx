@@ -91,7 +91,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         <p className="relative mt-2 text-slate-600">Booking kendaraan dinas jadi lebih tertib: jelas siapa memakai, sampai kapan, dan siapa yang menyetujui.</p>
         <div className="relative mt-5 flex flex-wrap gap-3">
           <Link href="/booking/baru" className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-800"><CalendarPlus className="h-4 w-4" /> Buat booking</Link>
-          <Link href="/ketersediaan" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"><CarFront className="h-4 w-4" /> Ketersediaan</Link>
+          {isGa && <Link href="/ketersediaan" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"><CarFront className="h-4 w-4" /> Ketersediaan</Link>}
           <Link href="/booking" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"><ClipboardList className="h-4 w-4" /> Booking saya</Link>
           {unrated && (
             <Link href={`/booking/${unrated.id}#rating`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50">
@@ -128,6 +128,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         ))}
       </div>
 
+      {isGa && (<>
       <h2 className="mb-3 mt-8 text-sm font-black uppercase tracking-wider text-slate-500">Kondisi armada saat ini</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Kendaraan tersedia" value={count("available")} tone="emerald" href="/ketersediaan?status=available" />
@@ -137,6 +138,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         <Stat label="Perawatan" value={count("maintenance")} tone="amber" href="/ketersediaan?status=maintenance" />
         <Stat label="Driver tersedia" value={`${freeDrivers}/${snap.drivers.filter((d) => d.active).length}`} tone="violet" href="/ketersediaan?tab=driver" />
       </div>
+      </>)}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card title="Booking aktif saya" action={<Link className={btn.ghost} href="/booking">Semua</Link>}>
@@ -161,7 +163,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
           )}
         </Card>
 
-        <Card title="Terlambat kembali" action={<Link className={btn.ghost} href="/ketersediaan?status=overdue">Lihat</Link>}>
+        {isGa && <Card title="Terlambat kembali" action={<Link className={btn.ghost} href="/ketersediaan?status=overdue">Lihat</Link>}>
           {overdue.length === 0 ? (
             <p className="text-sm text-slate-500">Tidak ada kendaraan yang terlambat.</p>
           ) : (
@@ -183,7 +185,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
               )}
             </ul>
           )}
-        </Card>
+        </Card>}
 
         <Card title="Notifikasi terbaru" action={<Link className={btn.ghost} href="/notifikasi">Semua</Link>}>
           {recent.length === 0 ? (

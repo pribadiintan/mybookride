@@ -16,7 +16,7 @@ type Init = {
 };
 type Avail = Awaited<ReturnType<typeof checkAvailability>>;
 
-export function BookingForm({ init, maxPassengers, selfDriveAllowed, destinations, blocked }: { init: Init; maxPassengers: number; selfDriveAllowed: boolean; destinations: string[]; blocked?: string }) {
+export function BookingForm({ init, maxPassengers, selfDriveAllowed, blocked, detail = false }: { init: Init; maxPassengers: number; selfDriveAllowed: boolean; blocked?: string; detail?: boolean }) {
   const [state, action, pending] = useActionState(saveBooking, null);
   const [start, setStart] = useState(init.startAt);
   const [end, setEnd] = useState(init.endAt);
@@ -69,12 +69,7 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, destination
             </select>
           </Field>
           <Field label="Tujuan" className="sm:col-span-2">
-            <input name="destination" required list="dest-list" defaultValue={init.destination} placeholder="Mis. Proyek Gedung Kuningan" className={input} />
-            <datalist id="dest-list">
-              {destinations.map((d) => (
-                <option key={d} value={d} />
-              ))}
-            </datalist>
+            <input name="destination" required defaultValue={init.destination} placeholder="Nama kota atau lokasi, mis. Bandung" className={input} />
           </Field>
           <Field label="Keperluan" className="sm:col-span-2">
             <textarea name="purpose" required rows={3} defaultValue={init.purpose} placeholder="Mis. Rapat koordinasi dengan klien" className={input} />
@@ -100,6 +95,10 @@ export function BookingForm({ init, maxPassengers, selfDriveAllowed, destination
           <h3 className="text-sm font-semibold text-slate-800">Ketersediaan di jam ini</h3>
           {!avail ? (
             <p className="mt-2 text-sm text-slate-600">{checking ? "Mengecek…" : "Isi jam berangkat dan kembali."}</p>
+          ) : !detail ? (
+            <p className="mt-2 text-sm font-bold text-slate-800">
+              {short ? "Penuh di jam ini. Coba geser jadwal, atau tetap ajukan dan Admin GA akan mencarikan solusi." : tight ? "Kendaraan/driver tersisa sedikit di jam ini. Ajukan secepatnya." : "Kendaraan dan driver tersedia di jam ini."}
+            </p>
           ) : (
             <>
               <dl className="mt-3 grid grid-cols-2 gap-2">
