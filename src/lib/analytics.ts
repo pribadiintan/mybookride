@@ -193,16 +193,15 @@ export async function managementInsights(range: { from: string; to: string }, se
     return i && i.at.getTime() > b.endAt.getTime() + 30 * 60000;
   }).length;
 
-  // maintenance heavy, older vehicles (6 months)
-  const sixAgo = addDays(range.to, -182);
-  const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, sixAgo), lt(s.maintenance.startDate, next)));
+  // highest maintenance cost per vehicle in the selected range
+  const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, start), lt(s.maintenance.startDate, next)));
   const mBy = new Map<number, number>();
   maint6.filter((m) => m.type !== "pajak" && m.type !== "kir").forEach((m) => mBy.set(m.vehicleId, (mBy.get(m.vehicleId) || 0) + m.cost));
   const heavyMaint = [...mBy.entries()]
     .map(([id, cost]) => ({ v: vMap.get(id)!, cost }))
     .filter((x) => x.v?.active)
     .sort((a, b) => b.cost - a.cost)
-    .slice(0, 6);
+    .slice(0, 8);
 
   // vouchers expired this month
   const [vx] = await db
@@ -225,27 +224,28 @@ export async function managementInsights(range: { from: string; to: string }, se
 
   const costPerKm = totalKm ? (variable + maintCost) / totalKm : 0;
 
-  // insight sentences (rule based, no AI)
-  const insights: { tone: "red" | "amber" | "emerald" | "sky"; text: string }[] = [];
+  // insight highlights (rule based, no AI): short title + key number + one-line action
+  type Insight = { tone: "red" | "amber" | "emerald" | "sky"; icon: string; title: string; value: string; text: string };
+  const insights: Insight[] = [];
   const activeDrivers = activeD.length;
-  if (peak >= activeDrivers * 0.9)
-    insights.push({ tone: "sky", text: `Puncak pemakaian (${peak} unit bersamaan) setara jumlah driver aktif (${activeDrivers}). Kapasitas armada saat ini dibatasi jumlah driver, bukan jumlah kendaraan: menambah driver atau mendorong setir sendiri lebih efektif daripada menambah kendaraan.` });
-  if (reducible > 0)
-    insights.push({ tone: "amber", text: `${low.length} kendaraan terpakai di bawah ${settings.lowUtilizationPct}% jam operasional. Puncak pemakaian bersamaan hanya ${peak} unit, jadi armada bisa dikurangi ${reducible} unit (dialihkan, dijual, atau sewa tidak diperpanjang) dengan potensi hemat sekitar ${rupiah(reduceSaving)} per bulan. Lakukan bertahap, mulai dari unit tertua dengan biaya tetap tertinggi.` });
-  if (fuelWaste > 0)
-    insights.push({ tone: "red", text: `${fuelEff.length} kendaraan mengonsumsi BBM jauh di atas standar (≥ 20% lebih boros). Kelebihan biaya BBM sekitar ${rupiah(fuelWaste)} pada periode ini. Periksa kondisi mesin, pola berkendara, atau kemungkinan selisih pengisian.` });
-  if (carpoolPairs > 0)
-    insights.push({ tone: "sky", text: `Ada ${carpoolPairs} pasang perjalanan ke tujuan yang sama dengan jam berangkat berdekatan (≤ 1 jam). Jika digabung, potensi hemat sekitar ${rupiah(carpoolSaving)}.` });
   const overBudget = divRows.filter((d) => d.budget > 0 && d.pct > 100);
   if (overBudget.length)
-    insights.push({ tone: "red", text: `Divisi melebihi anggaran biaya perjalanan: ${overBudget.map((d) => `${d.d.code} (${Math.round(d.pct)}%)`).join(", ")}.` });
+    insights.push({ tone: "red", icon: "budget", title: "Divisi melebihi anggaran", value: `${overBudget.length} divisi`, text: overBudget.map((d) => `${d.d.code} ${Math.round(d.pct)}%`).join(" · ") });
+  if (fuelWaste > 0)
+    insights.push({ tone: "red", icon: "fuel", title: "BBM boros", value: rupiah(fuelWaste), text: `${fuelEff.length} kendaraan ≥20% di atas standar konsumsi. Cek mesin & pola berkendara.` });
+  if (reducible > 0)
+    insights.push({ tone: "amber", icon: "car", title: "Armada berlebih", value: `${reducible} unit`, text: `Bisa dikurangi, hemat ±${rupiah(reduceSaving)}/bulan. Puncak pemakaian hanya ${peak} unit.` });
+  if (carpoolPairs > 0)
+    insights.push({ tone: "sky", icon: "carpool", title: "Peluang gabung perjalanan", value: rupiah(carpoolSaving), text: `${carpoolPairs} pasang perjalanan ke tujuan sama, jam berangkat ≤1 jam.` });
+  if (peak >= activeDrivers * 0.9)
+    insights.push({ tone: "sky", icon: "driver", title: "Driver jadi batas kapasitas", value: `${peak}/${activeDrivers}`, text: "Puncak pemakaian ≈ jumlah driver aktif. Tambah driver atau dorong setir sendiri, bukan tambah mobil." });
   if (heavyMaint[0])
-    insights.push({ tone: "amber", text: `Biaya perawatan tertinggi 6 bulan terakhir: ${heavyMaint[0].v.plate} (${heavyMaint[0].v.year}) sebesar ${rupiah(heavyMaint[0].cost)}. Bandingkan dengan biaya ganti unit.` });
+    insights.push({ tone: "amber", icon: "wrench", title: "Perawatan termahal", value: rupiah(heavyMaint[0].cost), text: `${heavyMaint[0].v.plate} (${heavyMaint[0].v.year}). Bandingkan dengan biaya ganti unit.` });
   if (overloaded.length && underloaded.length)
-    insights.push({ tone: "sky", text: `Beban driver tidak merata: ${overloaded.length} driver di atas 140% rata-rata (${num(avgDh)} jam), ${underloaded.length} driver di bawah 50%. Ratakan penugasan untuk mengurangi lembur.` });
-  if (stale > 0) insights.push({ tone: "amber", text: `${stale} pengajuan menunggu approval lebih dari ${settings.staleApprovalDays} hari. Rata-rata waktu approval sampai disetujui: ${num(avgApprovalH, 1)} jam.` });
-  if (Number(vx?.amt) > 0) insights.push({ tone: "amber", text: `${vx.n} voucher BBM senilai ${rupiah(Number(vx.amt))} kedaluwarsa tanpa terpakai pada periode ini. Sesuaikan jumlah pengadaan voucher.` });
-  if (!insights.length) insights.push({ tone: "emerald", text: "Tidak ada temuan menonjol untuk periode ini." });
+    insights.push({ tone: "sky", icon: "load", title: "Beban driver tidak merata", value: `${overloaded.length} vs ${underloaded.length}`, text: `${overloaded.length} driver >140% rata-rata, ${underloaded.length} driver <50%. Ratakan penugasan.` });
+  if (stale > 0) insights.push({ tone: "amber", icon: "clock", title: "Approval tertunda", value: `${stale} pengajuan`, text: `Menunggu >${settings.staleApprovalDays} hari. Rata-rata approval ${num(avgApprovalH, 1)} jam.` });
+  if (Number(vx?.amt) > 0) insights.push({ tone: "amber", icon: "voucher", title: "Voucher BBM hangus", value: rupiah(Number(vx.amt)), text: `${vx.n} voucher kedaluwarsa tanpa terpakai. Sesuaikan pengadaan.` });
+  if (!insights.length) insights.push({ tone: "emerald", icon: "ok", title: "Semua aman", value: "✓", text: "Tidak ada temuan menonjol untuk periode ini." });
 
   return {
     ym, days, opex, variable, fuel, toll, parking, other, liters, maintCost, taxCost, incidentCost, fixed, totalKm, costPerKm,
@@ -276,4 +276,45 @@ export async function opexTrend(endYm: string, months = 6) {
     out.push({ ym, variable: Number(c.v), maint: Number(m.v), fixed: Math.round(fixed * frac) });
   }
   return out;
+}
+
+/** OPEX split by bucket over the selected range: daily (≤14 days), weekly (≤98 days) or monthly. */
+export async function opexSeries(range: { from: string; to: string }) {
+  const db = await getDb();
+  const vehicles = await db.select({ f: s.vehicles.monthlyFixedCost, a: s.vehicles.active }).from(s.vehicles);
+  const fixedMonthly = vehicles.filter((v) => v.a).reduce((a, v) => a + v.f, 0);
+  const span = Math.round((fromJkt(addDays(range.to, 1)).getTime() - fromJkt(range.from).getTime()) / 86400000);
+  const unit: "hari" | "minggu" | "bulan" = span <= 14 ? "hari" : span <= 98 ? "minggu" : "bulan";
+  const buckets: { start: string; next: string; label: string }[] = [];
+  let cur = range.from;
+  const end = addDays(range.to, 1);
+  const dow = (d: string) => new Date(d + "T00:00:00Z").getUTCDay();
+  const dd = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}`;
+  while (cur < end) {
+    let nx = unit === "hari" ? addDays(cur, 1) : unit === "minggu" ? addDays(cur, 7 - ((dow(cur) + 6) % 7)) : shiftMonth(cur.slice(0, 7), 1) + "-01";
+    if (nx > end) nx = end;
+    const label = unit === "bulan" ? monthLabel(cur.slice(0, 7)).replace(/ (\d{2})(\d{2})$/, " '$2") : unit === "hari" ? dd(cur) : `${dd(cur)}–${dd(addDays(nx, -1))}`;
+    buckets.push({ start: cur, next: nx, label });
+    cur = nx;
+  }
+  const now = new Date();
+  return {
+    unit,
+    rows: await Promise.all(
+      buckets.map(async (b) => {
+        const from = fromJkt(b.start), to = fromJkt(b.next);
+        const [[c], [m]] = await Promise.all([
+          db
+            .select({ v: sql<number>`coalesce(sum(${s.tripCosts.fuel} + ${s.tripCosts.toll} + ${s.tripCosts.parking} + ${s.tripCosts.other}),0)::bigint` })
+            .from(s.tripCosts)
+            .innerJoin(s.bookings, eq(s.bookings.id, s.tripCosts.bookingId))
+            .where(and(inArray(s.tripCosts.status, ["approved", "pending"]), gte(s.bookings.startAt, from), lt(s.bookings.startAt, to))),
+          db.select({ v: sql<number>`coalesce(sum(cost),0)::bigint` }).from(s.maintenance).where(and(gte(s.maintenance.startDate, b.start), lt(s.maintenance.startDate, b.next), sql`type not in ('pajak','kir')`)),
+        ]);
+        const effTo = to < now ? to : now;
+        const days = Math.max(0, (effTo.getTime() - from.getTime()) / 86400000);
+        return { key: b.start, label: b.label, variable: Number(c.v), maint: Number(m.v), fixed: Math.round((fixedMonthly * days) / 30.44), running: to > now };
+      })
+    ),
+  };
 }

@@ -44,37 +44,37 @@ export default async function Divisions({ searchParams }: { searchParams: Promis
   await requireRole("admin_ga");
   const db = await getDb();
   const rows = await db.select().from(s.divisions).orderBy(asc(s.divisions.code));
-  const counts = await db.select({ d: s.users.divisionId, n: sql<number>`count(*)::int` }).from(s.users).groupBy(s.users.divisionId);
-  const cnt = new Map(counts.map((c) => [c.d, c.n]));
   return (
     <>
       <PageHeader title="Divisi & Cost Center" />
       {sp.ok && <div className="mb-3"><Alert tone="emerald">{sp.ok}</Alert></div>}
       {sp.err && <div className="mb-3"><Alert tone="red">{sp.err}</Alert></div>}
-      <Table head={["Kode", "Nama divisi", "Cost center", "Anggaran / bulan (Rp)", "Employee", ""]}>
-        {[...rows, null].map((d) => (
-          <tr key={d?.id ?? "new"} className={d ? "" : "bg-slate-50"}>
-            <td className={td} colSpan={6}>
-              <div className="flex items-center gap-2">
-                <form action={saveDivision} className="grid flex-1 grid-cols-[100px_1fr_120px_180px_70px_auto] items-center gap-2">
-                  {d && <input type="hidden" name="id" value={d.id} />}
-                  <input name="code" defaultValue={d?.code} placeholder="Kode" required className={input} />
-                  <input name="name" defaultValue={d?.name} placeholder={d ? "" : "Nama divisi baru"} required className={input} />
-                  <input name="costCenter" defaultValue={d?.costCenter} placeholder="CC-xxx" className={input} />
-                  <input name="monthlyBudget" type="number" min={0} defaultValue={d?.monthlyBudget ?? 0} className={input} />
-                  <span className="text-right text-sm tabular-nums text-slate-600">{d ? cnt.get(d.id) ?? 0 : ""}</span>
-                  <button className={d ? btn.small : btn.primary}>{d ? "Simpan" : "+ Tambah"}</button>
-                </form>
-                {d ? (
-                  <form action={deleteDivision}>
-                    <input type="hidden" name="id" value={d.id} />
-                    <button className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Hapus</button>
-                  </form>
-                ) : <span className="w-[58px]" />}
-              </div>
-            </td>
-          </tr>
-        ))}
+      <Table head={["Kode", "Nama divisi", "Cost center", "Anggaran / bulan (Rp)", ""]}>
+        {[...rows, null].map((d) => {
+          const f = `div-${d?.id ?? "new"}`;
+          return (
+            <tr key={f} className={d ? "" : "bg-slate-50"}>
+              <td className={`${td} w-28`}>
+                <form id={f} action={saveDivision}>{d && <input type="hidden" name="id" value={d.id} />}</form>
+                <input form={f} name="code" defaultValue={d?.code} placeholder="Kode" required className={input} />
+              </td>
+              <td className={td}><input form={f} name="name" defaultValue={d?.name} placeholder={d ? "" : "Nama divisi baru"} required className={input} /></td>
+              <td className={`${td} w-36`}><input form={f} name="costCenter" defaultValue={d?.costCenter} placeholder="CC-xxx" className={input} /></td>
+              <td className={`${td} w-52`}><input form={f} name="monthlyBudget" type="number" min={0} defaultValue={d?.monthlyBudget ?? 0} className={input} /></td>
+              <td className={`${td} w-44 whitespace-nowrap text-right`}>
+                <div className="flex justify-end gap-2">
+                  <button form={f} className={d ? btn.small : btn.primary}>{d ? "Simpan" : "+ Tambah"}</button>
+                  {d && (
+                    <form action={deleteDivision}>
+                      <input type="hidden" name="id" value={d.id} />
+                      <button className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Hapus</button>
+                    </form>
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        })}
       </Table>
     </>
   );

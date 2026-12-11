@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getSettings } from "@/lib/settings";
-import { managementInsights, opexTrend, monthLabel, shiftMonth } from "@/lib/analytics";
+import { managementInsights, opexSeries, shiftMonth } from "@/lib/analytics";
 import { Card, Stat, Table, td, Badge, btn, input } from "@/components/ui";
-import { Download } from "lucide-react";
+import { Download, Wallet, Fuel, CarFront, Users, UserRound, Wrench, Gauge, Clock, Ticket, CheckCircle2, type LucideIcon } from "lucide-react";
 import { rupiah, num, jktDate, addDays, daysBetween, fmtDate } from "@/lib/format";
 
 
@@ -28,23 +28,34 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
   const [m, prev, trend] = await Promise.all([
     managementInsights({ from, to }, settings),
     managementInsights({ from: prevFrom, to: prevTo }, settings),
-    opexTrend(to.slice(0, 7)),
+    opexSeries({ from, to }),
   ]);
   // like-for-like: compare per day, since the current range may still be running
   const prevScaled = prev.days ? (prev.opex / prev.days) * m.days : 0;
   const delta = prevScaled ? ((m.opex - prevScaled) / prevScaled) * 100 : 0;
   const potential = m.reduceSaving + m.fuelWaste + m.carpoolSaving;
-  const trendMax = Math.max(...trend.map((t) => t.variable + t.maint + t.fixed));
+  const trendMax = Math.max(1, ...trend.rows.map((t) => t.variable + t.maint + t.fixed));
   const breakdown = [
     ["BBM", m.fuel], ["Tol", m.toll], ["Parkir", m.parking], ["Lain-lain", m.other], ["Perawatan & perbaikan", m.maintCost], ["Insiden", m.incidentCost], ["Biaya tetap kendaraan (sewa/penyusutan)", m.fixed],
   ] as [string, number][];
   const bMax = Math.max(...breakdown.map((b) => b[1]));
-  const utilBuckets = [0, 10, 20, 30, 40, 50, 60].map((lo, i, arr) => {
-    const hi = arr[i + 1] ?? 101;
-    return { label: i === arr.length - 1 ? `≥${lo}%` : `${lo}–${hi}%`, n: m.util.filter((u) => u.pct >= lo && u.pct < hi).length, low: lo < settings.lowUtilizationPct };
-  });
-  const uMax = Math.max(...utilBuckets.map((b) => b.n));
-  const toneCls = { red: "border-red-200 bg-red-50", amber: "border-amber-200 bg-amber-50", sky: "border-sky-200 bg-sky-50", emerald: "border-emerald-200 bg-emerald-50" };
+  const lowPct = settings.lowUtilizationPct;
+  const utilGroups = [
+    { key: "jarang", label: "Jarang dipakai", hint: `di bawah ${lowPct}%`, n: m.util.filter((u) => u.pct < lowPct).length, color: C2 },
+    { key: "normal", label: "Normal", hint: `${lowPct}–50%`, n: m.util.filter((u) => u.pct >= lowPct && u.pct < 50).length, color: C1 },
+    { key: "sibuk", label: "Sibuk", hint: "50% ke atas", n: m.util.filter((u) => u.pct >= 50).length, color: C3 },
+  ];
+  const utilTotal = Math.max(1, utilGroups.reduce((a, g) => a + g.n, 0));
+  const bTot = m.divRows.reduce((a, d) => ({ budget: a.budget + d.budget, cost: a.cost + d.cost }), { budget: 0, cost: 0 });
+  const bPct = bTot.budget ? (bTot.cost / bTot.budget) * 100 : 0;
+  const budgetState = (pct: number) => (pct > 100 ? { label: "Over", tone: "red" as const } : pct >= 80 ? { label: "Mendekati batas", tone: "amber" as const } : { label: "Hemat", tone: "emerald" as const });
+  const ICON: Record<string, LucideIcon> = { budget: Wallet, fuel: Fuel, car: CarFront, carpool: Users, driver: UserRound, wrench: Wrench, load: Gauge, clock: Clock, voucher: Ticket, ok: CheckCircle2 };
+  const tone = {
+    red: { card: "border-red-200 bg-red-50/60", icon: "bg-red-100 text-red-700", value: "text-red-700" },
+    amber: { card: "border-amber-200 bg-amber-50/60", icon: "bg-amber-100 text-amber-700", value: "text-amber-800" },
+    sky: { card: "border-sky-200 bg-sky-50/60", icon: "bg-sky-100 text-sky-700", value: "text-sky-800" },
+    emerald: { card: "border-emerald-200 bg-emerald-50/60", icon: "bg-emerald-100 text-emerald-700", value: "text-emerald-800" },
+  };
   const today = jktDate();
   const presets: [string, string, string][] = [
     ["Bulan ini", today.slice(0, 8) + "01", today],
@@ -52,8 +63,6 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
     ["Bulan lalu", shiftMonth(today.slice(0, 7), -1) + "-01", addDays(today.slice(0, 8) + "01", -1)],
     ["90 hari", addDays(today, -89), today],
   ];
-  const ym = to.slice(0, 7);
-  const cur = today.slice(0, 7);
   return (
     <>
       <section id="dashboard" className="mt-10">
@@ -94,18 +103,18 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
 
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card title="Tren OPEX 6 bulan">
+        <Card title="OPEX">
           <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-600">
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: C1 }} /> Biaya perjalanan</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: C2 }} /> Perawatan</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: C3 }} /> Biaya tetap</span>
           </div>
-          <div className="flex h-56 items-end gap-3 border-b border-slate-200">
-            {trend.map((t) => {
+          <div className={`flex h-56 items-end border-b border-slate-200 ${trend.rows.length > 10 ? "gap-1" : "gap-3"}`}>
+            {trend.rows.map((t) => {
               const total = t.variable + t.maint + t.fixed;
               return (
-                <div key={t.ym} className="group relative flex h-full flex-1 flex-col justify-end" title={`${monthLabel(t.ym)}: total ${rupiah(total)} · perjalanan ${rupiah(t.variable)} · perawatan ${rupiah(t.maint)} · tetap ${rupiah(t.fixed)}`}>
-                  <span className="mb-1 text-center text-[11px] tabular-nums text-slate-600">{juta(total).replace("Rp ", "")}</span>
+                <div key={t.key} className="group relative flex h-full flex-1 flex-col justify-end" title={`${t.label}: total ${rupiah(total)} · perjalanan ${rupiah(t.variable)} · perawatan ${rupiah(t.maint)} · tetap ${rupiah(t.fixed)}`}>
+                  {trend.rows.length <= 10 && <span className="mb-1 text-center text-[11px] tabular-nums text-slate-600">{juta(total).replace("Rp ", "")}</span>}
                   <div className="flex flex-col gap-[2px]" style={{ height: `${(total / trendMax) * 85}%` }}>
                     <div className="rounded-t" style={{ flexGrow: t.fixed, background: C3 }} />
                     <div style={{ flexGrow: t.maint, background: C2 }} />
@@ -115,15 +124,15 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
               );
             })}
           </div>
-          <div className="mt-1 flex gap-3">
-            {trend.map((t) => (
-              <span key={t.ym} className={`flex-1 text-center text-xs ${t.ym === ym ? "font-semibold text-slate-900" : "text-slate-500"}`}>{monthLabel(t.ym).slice(0, 3)}{t.ym === cur ? "*" : ""}</span>
+          <div className={`mt-1 flex ${trend.rows.length > 10 ? "gap-1" : "gap-3"}`}>
+            {trend.rows.map((t) => (
+              <span key={t.key} className="flex-1 truncate text-center text-[11px] text-slate-500">{t.label}{t.running ? "*" : ""}</span>
             ))}
           </div>
-          <p className="mt-2 text-xs text-slate-500">* bulan berjalan. Arahkan kursor ke batang untuk rincian.</p>
+          <p className="mt-2 text-xs text-slate-500">Per {trend.unit} dalam periode terpilih{trend.rows.some((r) => r.running) ? "; * masih berjalan" : ""}. Arahkan kursor ke batang untuk rincian.</p>
         </Card>
 
-        <Card title="Komposisi OPEX">
+        <Card title="Detail OPEX">
           <div className="space-y-2.5">
             {breakdown.map(([k, v]) => (
               <div key={k}>
@@ -135,34 +144,63 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
           <p className="mt-3 text-xs text-slate-500">{num(m.liters)} liter BBM · {m.trips} perjalanan · pajak/KIR dibayar {rupiah(m.taxCost)} (tidak dihitung di OPEX).</p>
         </Card>
 
-        <Card title="Biaya perjalanan per divisi vs anggaran">
-          <div className="space-y-2.5">
-            {m.divRows.map((d) => (
-              <div key={d.d.id}>
-                <div className="mb-0.5 flex justify-between text-xs text-slate-600">
-                  <span>{d.d.code} · {d.d.name} <span className="text-slate-400">({d.d.costCenter})</span></span>
-                  <span className={d.pct > 100 ? "font-semibold text-red-700" : ""}>{Math.round(d.pct)}% dari {juta(d.budget)}</span>
-                </div>
-                <HBar value={d.cost} max={Math.max(...m.divRows.map((x) => Math.max(x.cost, x.budget)))} label={rupiah(d.cost)} color={d.pct > 100 ? "#e5484d" : C1} />
-              </div>
-            ))}
+        <Card title="Anggaran vs Current">
+          <div className="mb-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
+            <div><div className="text-[11px] font-bold uppercase text-slate-500">Anggaran</div><div className="text-lg font-black tabular-nums text-slate-900">{juta(bTot.budget)}</div></div>
+            <div><div className="text-[11px] font-bold uppercase text-slate-500">Current</div><div className="text-lg font-black tabular-nums text-slate-900">{juta(bTot.cost)}</div></div>
+            <div>
+              <div className="text-[11px] font-bold uppercase text-slate-500">{bTot.cost > bTot.budget ? "Over" : "Sisa"}</div>
+              <div className={`text-lg font-black tabular-nums ${bTot.cost > bTot.budget ? "text-red-700" : "text-emerald-700"}`}>{juta(Math.abs(bTot.budget - bTot.cost))}</div>
+              <div className="text-[11px] text-slate-500">terpakai {Math.round(bPct)}%</div>
+            </div>
           </div>
-          <p className="mt-3 text-xs text-slate-500">Anggaran bulanan diprorata sesuai jumlah hari periode. Ubah anggaran di Master → Divisi & Cost Center.</p>
+          <div className="space-y-3">
+            {[...m.divRows].sort((a, b) => b.pct - a.pct).map((d) => {
+              const st = budgetState(d.pct);
+              const w = Math.min(d.pct, 150) / 1.5;
+              return (
+                <div key={d.d.id} title={`Anggaran ${rupiah(d.budget)} · Current ${rupiah(d.cost)}`}>
+                  <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate text-slate-700"><b>{d.d.code}</b> · {d.d.name}</span>
+                    <span className="flex shrink-0 items-center gap-2 tabular-nums text-slate-600">
+                      {juta(d.cost)} / {juta(d.budget)}
+                      <Badge tone={st.tone}>{Math.round(d.pct)}% · {st.label}</Badge>
+                    </span>
+                  </div>
+                  <div className="relative h-2.5 rounded bg-slate-100">
+                    <div className="h-full rounded" style={{ width: `${w}%`, background: d.pct > 100 ? "#e5484d" : d.pct >= 80 ? "#f5a524" : C3 }} />
+                    <div className="absolute inset-y-[-3px] w-[2px] bg-slate-500" style={{ left: `${100 / 1.5}%` }} title="Batas anggaran (100%)" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Garis abu = batas anggaran. Hijau &lt; 80%, kuning 80–100%, merah &gt; 100%. Anggaran bulanan diprorata sesuai jumlah hari periode.</p>
         </Card>
 
-        <Card title="Sebaran utilisasi kendaraan">
-          <div className="flex h-40 items-end gap-2 border-b border-slate-200">
-            {utilBuckets.map((b) => (
-              <div key={b.label} className="flex h-full flex-1 flex-col justify-end" title={`${b.n} kendaraan dengan utilisasi ${b.label}`}>
-                <span className="mb-1 text-center text-[11px] tabular-nums text-slate-600">{b.n}</span>
-                <div className="rounded-t" style={{ height: `${uMax ? (b.n / uMax) * 80 : 0}%`, background: b.low ? C2 : C1 }} />
+        <Card title="Pemakaian Kendaraan">
+          <p className="mb-3 text-sm text-slate-600">
+            Seberapa sering tiap kendaraan dipakai, dihitung dari jam dipakai dibanding jam operasional hari kerja. Contoh: 20% berarti rata-rata dipakai ±2 jam dari 10 jam operasional per hari.
+          </p>
+          <div className="flex h-8 overflow-hidden rounded-lg">
+            {utilGroups.map((g) => g.n > 0 && (
+              <div key={g.key} className="flex items-center justify-center text-xs font-bold text-white" style={{ width: `${(g.n / utilTotal) * 100}%`, background: g.color }} title={`${g.label}: ${g.n} kendaraan`}>
+                {g.n / utilTotal > 0.06 ? g.n : ""}
               </div>
             ))}
           </div>
-          <div className="mt-1 flex gap-2">{utilBuckets.map((b) => <span key={b.label} className="flex-1 text-center text-[11px] text-slate-500">{b.label}</span>)}</div>
-          <p className="mt-2 text-xs text-slate-600">
-            <i className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: C2 }} />Di bawah ambang {settings.lowUtilizationPct}%: <b>{m.low.length}</b> kendaraan. Kebutuhan puncak {m.peak} unit (+20% cadangan = {Math.ceil(m.peak * 1.2)}).
-          </p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {utilGroups.map((g) => (
+              <div key={g.key} className="rounded-lg border border-slate-200 p-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: g.color }} />{g.label}</div>
+                <div className="text-xl font-black tabular-nums text-slate-900">{g.n} <span className="text-xs font-normal text-slate-500">unit</span></div>
+                <div className="text-[11px] text-slate-500">{g.hint}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            Paling banyak <b>{m.peak} kendaraan</b> dipakai bersamaan, dari <b>{m.activeVehicles}</b> kendaraan aktif. Dengan cadangan 20%, kebutuhan cukup <b>{Math.ceil(m.peak * 1.2)} unit</b>.
+          </div>
         </Card>
       </div>
 
@@ -199,7 +237,7 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
             </Table>
           )}
         </Card>
-        <Card title="Beban kerja driver">
+        <Card title="Driver Working Load">
           <p className="mb-2 text-xs text-slate-500">Rata-rata {num(m.avgDh)} jam per driver pada periode ini.</p>
           <div className="space-y-1.5">
             {[...m.dUtil].sort((a, b) => b.hours - a.hours).map((x) => (
@@ -211,14 +249,15 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
           </div>
         </Card>
         <div className="space-y-4">
-          <Card title="Perawatan tertinggi (6 bulan)">
+          <Card title="Highest Maintenance">
             <ul className="divide-y divide-slate-100 text-sm">
+              {!m.heavyMaint.length && <li className="py-2 text-slate-500">Tidak ada biaya perawatan di periode ini.</li>}
               {m.heavyMaint.map((x) => (
                 <li key={x.v.id} className="flex justify-between py-1.5"><span><b>{x.v.plate}</b> <span className="text-xs text-slate-500">{x.v.brand} {x.v.model} · {x.v.year}</span></span><span className="tabular-nums">{rupiah(x.cost)}</span></li>
               ))}
             </ul>
           </Card>
-          <Card title="Proses & layanan">
+          <Card title="Proses & Layanan">
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs text-slate-500">Rata-rata waktu approval</dt><dd className="font-semibold">{num(m.avgApprovalH, 1)} jam</dd></div>
               <div><dt className="text-xs text-slate-500">Approval tertunda &gt; {settings.staleApprovalDays} hari</dt><dd className="font-semibold">{m.stale}</dd></div>
@@ -232,12 +271,23 @@ export async function GaDashboard({ from, to }: { from: string; to: string }) {
         </div>
       </div>
       <Card title="Insight" className="mt-4">
-        <ul className="space-y-2">
-          {m.insights.map((i, k) => (
-            <li key={k} className={`rounded-lg border px-3 py-2 text-sm text-slate-800 ${toneCls[i.tone]}`}>{i.text}</li>
-          ))}
-        </ul>
-        <p className="mt-2 text-xs text-slate-500">Disusun otomatis dari aturan (tanpa AI). Ambang bisa diatur di Master → Setup.</p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {m.insights.map((i, k) => {
+            const Icon = ICON[i.icon] ?? CheckCircle2;
+            const c = tone[i.tone];
+            return (
+              <div key={k} className={`flex gap-3 rounded-xl border p-4 ${c.card}`}>
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${c.icon}`}><Icon className="h-5 w-5" aria-hidden /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold uppercase tracking-wide text-slate-600">{i.title}</div>
+                  <div className={`text-2xl font-black tabular-nums leading-tight ${c.value}`}>{i.value}</div>
+                  <p className="mt-1 text-[13px] leading-snug text-slate-700">{i.text}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Disusun otomatis dari aturan (tanpa AI). Ambang bisa diatur di Master → Setup.</p>
       </Card>
       </section>
     </>
