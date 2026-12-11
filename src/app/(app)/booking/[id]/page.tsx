@@ -34,7 +34,13 @@ export default async function BookingDetail({ params, searchParams }: { params: 
 
   const [vehicle] = b.vehicleId ? await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId)) : [];
   const [driver] = b.driverId ? await db.select().from(s.drivers).where(eq(s.drivers.id, b.driverId)) : [];
-  const [voucher] = b.voucherId ? await db.select().from(s.vouchers).where(eq(s.vouchers.id, b.voucherId)) : [];
+  // carpool: voucher & allowance live on the lead booking of the shared trip
+  const leadId = b.tripLeadId ?? b.id;
+  const mates = b.tripLeadId
+    ? await db.select({ id: s.bookings.id, code: s.bookings.code, name: s.users.name, passengers: s.bookings.passengers, status: s.bookings.status }).from(s.bookings).innerJoin(s.users, eq(s.users.id, s.bookings.requesterId)).where(eq(s.bookings.tripLeadId, b.tripLeadId))
+    : [];
+  const [leadRow] = leadId !== b.id ? await db.select({ voucherId: s.bookings.voucherId, costAllowance: s.bookings.costAllowance }).from(s.bookings).where(eq(s.bookings.id, leadId)) : [{ voucherId: b.voucherId, costAllowance: b.costAllowance }];
+  const [voucher] = leadRow?.voucherId ? await db.select().from(s.vouchers).where(eq(s.vouchers.id, leadRow.voucherId)) : [];
   const approvals = await db
     .select({ a: s.approvals, name: s.users.name })
     .from(s.approvals)
@@ -225,7 +231,14 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 ) : (
                   <div className="text-xs text-slate-500">Setir sendiri</div>
                 )}
-                {voucher && (isOwner || isGa) && <div className="text-xs text-slate-600">Voucher BBM: <b>{voucher.code}</b> ({rupiah(voucher.amount)})</div>}
+                {mates.length > 1 && (
+                  <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700">
+                    <div className="mb-1 font-bold text-sky-800">Perjalanan gabungan · {mates.reduce((a, m) => a + m.passengers, 0)} orang</div>
+                    {mates.filter((m) => m.status !== "cancelled").map((m) => <div key={m.id}>{isGa ? <Link href={`/booking/${m.id}`} className="text-brand-700 hover:underline">{m.code}</Link> : m.code} · {m.name} · {m.passengers} orang</div>)}
+                  </div>
+                )}
+                {voucher && (isOwner || isGa || isOps) && <div className="text-xs text-slate-600">Voucher BBM: <b>{voucher.code}</b> ({rupiah(voucher.amount)})</div>}
+                {(isGa || isOps) && <div className="text-xs text-slate-600">Plafon tol/parkir/lain: <b>{rupiah(leadRow?.costAllowance ?? 0)}</b></div>}
                 {km > 0 && isOps && <div className="text-xs text-slate-600">Jarak tempuh: <b>{num(km)} km</b></div>}
               </div>
             ) : (

@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { notify, adminGaIds } from "@/lib/domain";
+import { notify, adminGaIds, costWithinBudget } from "@/lib/domain";
+import { tripMembers } from "@/lib/assign";
 import { canHandleHandover } from "@/lib/domain";
 
 export async function handover(fd: FormData) {
@@ -31,22 +32,35 @@ export async function handover(fd: FormData) {
     const using = await db.select().from(s.bookings).where(and(eq(s.bookings.vehicleId, v.id), eq(s.bookings.status, "in_use")));
     const prev = using.find((u) => u.endAt <= b.startAt || u.startAt < new Date(b.startAt.getTime() - 2 * 3600_000));
     if (prev) back(`Kendaraan masih tercatat dipakai untuk ${prev.code}. Lakukan check-in dulu.`);
-    await db.insert(s.handovers).values({ bookingId: id, type, odometer, fuelLevel, condition, note, photo, confirmedById: user.id });
-    await db.update(s.bookings).set({ status: "in_use", updatedAt: new Date() }).where(eq(s.bookings.id, id));
+    // carpool: one check-out covers every booking in the trip
+    const group = (await tripMembers(b)).filter((x) => x.status === "assigned");
+    for (const x of group) {
+      await db.insert(s.handovers).values({ bookingId: x.id, type, odometer, fuelLevel, condition, note, photo: x.id === id ? photo : null, confirmedById: user.id });
+      await db.update(s.bookings).set({ status: "in_use", updatedAt: new Date() }).where(eq(s.bookings.id, x.id));
+    }
     await db.update(s.vehicles).set({ odometer }).where(eq(s.vehicles.id, v.id));
   } else {
     if (b.status !== "in_use") back("Booking tidak sedang dipakai.");
-    await db.insert(s.handovers).values({ bookingId: id, type: "checkin", odometer, fuelLevel, condition, note, photo, confirmedById: user.id });
-    await db.update(s.bookings).set({ status: "returned", updatedAt: new Date() }).where(eq(s.bookings.id, id));
+    const group = (await tripMembers(b)).filter((x) => x.status === "in_use");
+    for (const x of group) {
+      await db.insert(s.handovers).values({ bookingId: x.id, type: "checkin", odometer, fuelLevel, condition, note, photo: x.id === id ? photo : null, confirmedById: user.id });
+      await db.update(s.bookings).set({ status: "returned", updatedAt: new Date() }).where(eq(s.bookings.id, x.id));
+    }
     await db.update(s.vehicles).set({ odometer }).where(eq(s.vehicles.id, v.id));
     // trip costs are reported by whoever returns the vehicle (driver, or the requester when self-driving)
     const n = (k: string) => Math.max(0, Math.round(Number(String(fd.get(k) || "0").replace(/[^\d.]/g, "")) || 0));
     const fuelLiters = Math.max(0, Number(fd.get("fuelLiters") || 0));
+    // one cost report per trip, stored on the lead booking
     if (n("fuel") + n("toll") + n("parking") + n("other") > 0) {
-      await db.insert(s.tripCosts).values({ bookingId: id, fuel: n("fuel"), fuelLiters, toll: n("toll"), parking: n("parking"), other: n("other"), note: String(fd.get("costNote") || ""), submittedById: user.id });
-      if (!user.roles.includes("admin_ga")) await notify(await adminGaIds(), "Laporan biaya perjalanan baru", `${b.code} · ${v.plate}`, `/biaya`);
+      const c = { fuel: n("fuel"), toll: n("toll"), parking: n("parking"), other: n("other") };
+      const budget = await costWithinBudget(b, c);
+      await db.insert(s.tripCosts).values({
+        bookingId: b.tripLeadId ?? id, ...c, fuelLiters, note: String(fd.get("costNote") || ""), submittedById: user.id,
+        ...(budget.ok ? { status: "approved", reviewedAt: new Date(), reviewNote: "Otomatis: dalam voucher & plafon yang disetujui" } : {}),
+      });
+      if (!budget.ok) await notify(await adminGaIds(), "Biaya perjalanan melebihi plafon · perlu verifikasi", `${b.code} · ${v.plate}`, `/biaya`);
     }
-    await notify([b.requesterId], "Perjalanan selesai · beri penilaian (opsional)", `${b.code} · ${v.plate}`, `/booking/${id}#rating`);
+    await notify(group.map((x) => x.requesterId), "Perjalanan selesai · beri penilaian (opsional)", `${b.code} · ${v.plate}`, `/booking/${id}#rating`);
   }
   revalidatePath("/", "layout");
   if (user.roles.includes("admin_ga")) redirect(`/serah-terima?ok=${type}&code=${b.code}`);

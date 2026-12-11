@@ -6,54 +6,85 @@ import { getDb, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { availabilityForSlot, notify, expireBackdated } from "@/lib/domain";
+import { canShare } from "@/lib/assign";
 import { fmtDateTime, jktDate } from "@/lib/format";
 
+/** One GA approval covers the trip: vehicle, driver, fuel voucher and toll/parking allowance.
+ *  Several bookings can be approved together onto one vehicle (carpool), or a booking can join a trip already assigned. */
 export async function assignBooking(fd: FormData) {
   const user = await requireRole("admin_ga");
   const db = await getDb();
   const settings = await getSettings();
   const id = Number(fd.get("id"));
-  const vehicleId = Number(fd.get("vehicleId"));
-  const driverId = Number(fd.get("driverId") || 0) || null;
+  const joinIds = [...new Set(fd.getAll("join").map(Number).filter((x) => x && x !== id))];
+  const joinTrip = Number(fd.get("joinTrip") || 0) || null;
   const voucherId = Number(fd.get("voucherId") || 0) || null;
-  const carpoolWith = Number(fd.get("carpoolWith") || 0) || undefined;
+  const allowance = Math.max(0, Math.round(Number(String(fd.get("allowance") || "0").replace(/[^\d]/g, "")) || 0));
   const note = String(fd.get("note") || "");
-  const fail = (m: string) => redirect(`/penugasan/${id}?err=${encodeURIComponent(m)}`);
+  const fail = (m: string): never => redirect(`/penugasan/${id}?err=${encodeURIComponent(m)}`);
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
   if (!b || b.status !== "approved") fail("Booking ini tidak lagi menunggu approval Admin GA.");
-  if (b.requesterId === user.id) fail("Booking ini milik Anda sendiri. Approval harus dilakukan Admin GA lain.");
-  if (b.startAt < new Date()) {
-    await expireBackdated();
-    fail("Jadwal berangkat sudah lewat. Booking otomatis Rejected (expired).");
+  const fresh = joinIds.length ? [b, ...(await db.select().from(s.bookings).where(inArray(s.bookings.id, joinIds)))] : [b];
+  if (fresh.length !== joinIds.length + 1) fail("Sebagian booking yang dipilih tidak ditemukan.");
+  for (const x of fresh) {
+    if (x.status !== "approved") fail(`${x.code} tidak lagi menunggu approval Admin GA.`);
+    if (x.requesterId === user.id) fail(`${x.code} adalah booking Anda sendiri. Approval harus dilakukan Admin GA lain.`);
+    if (x.startAt < new Date()) {
+      await expireBackdated();
+      fail(`Jadwal berangkat ${x.code} sudah lewat. Booking otomatis Rejected (expired).`);
+    }
   }
+  // existing trip to join (already assigned)
+  const tripMembersNow = joinTrip ? await db.select().from(s.bookings).where(and(eq(s.bookings.status, "assigned"), sql`coalesce(${s.bookings.tripLeadId}, ${s.bookings.id}) = ${joinTrip}`)) : [];
+  if (joinTrip && !tripMembersNow.length) fail("Trip yang mau digabung sudah tidak tersedia.");
+  const everyone = [...tripMembersNow, ...fresh];
+  for (let i = 0; i < everyone.length; i++)
+    for (let j = i + 1; j < everyone.length; j++)
+      if (!canShare(everyone[i], everyone[j], settings.carpoolWindowMin))
+        fail(`${everyone[i].code} dan ${everyone[j].code} tidak bisa digabung: tujuan, cara berangkat, atau jam berangkat/pulang berbeda lebih dari ${settings.carpoolWindowMin} menit.`);
+
+  const lead = tripMembersNow[0] ? (tripMembersNow[0].tripLeadId ?? tripMembersNow[0].id) : b.id;
+  const vehicleId = joinTrip ? tripMembersNow[0].vehicleId! : Number(fd.get("vehicleId") || 0);
+  const driverId = joinTrip ? tripMembersNow[0].driverId : Number(fd.get("driverId") || 0) || null;
   if (!vehicleId) fail("Pilih kendaraan.");
   if (b.driveMode === "with_driver" && !driverId) fail("Pilih driver.");
-  const a = await availabilityForSlot(b.startAt, b.endAt, settings, carpoolWith);
-  let partner: typeof b | undefined;
-  if (carpoolWith) [partner] = await db.select().from(s.bookings).where(eq(s.bookings.id, carpoolWith));
-  const vehicleOk = a.freeVehicles.some((v) => v.id === vehicleId) || (partner && partner.vehicleId === vehicleId);
-  if (!vehicleOk) fail("Kendaraan sudah terpakai, sedang perawatan, atau dokumennya kedaluwarsa di jam tersebut.");
-  if (driverId && !(a.freeDrivers.some((d) => d.id === driverId) || (partner && partner.driverId === driverId))) fail("Driver tidak tersedia di jam tersebut.");
-  if (voucherId) {
+  const start = new Date(Math.min(...everyone.map((x) => +x.startAt))), end = new Date(Math.max(...everyone.map((x) => +x.endAt)));
+  const a = await availabilityForSlot(start, end, settings, tripMembersNow.map((x) => x.id));
+  if (!a.freeVehicles.some((v) => v.id === vehicleId)) fail("Kendaraan sudah terpakai, sedang perawatan, atau dokumennya kedaluwarsa di jam tersebut.");
+  if (driverId && !a.freeDrivers.some((d) => d.id === driverId)) fail("Driver tidak tersedia di jam tersebut.");
+  const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, vehicleId));
+  const pax = everyone.reduce((x, y) => x + y.passengers, 0);
+  if (pax > veh.seats) fail(`Total penumpang ${pax} orang melebihi ${veh.seats} kursi ${veh.plate}. Kurangi booking yang digabung atau pilih kendaraan lebih besar.`);
+  if (voucherId && !joinTrip) {
     const [v] = await db.select().from(s.vouchers).where(and(eq(s.vouchers.id, voucherId), isNull(s.vouchers.bookingId)));
     if (!v || v.validTo < jktDate(b.startAt)) fail("Voucher tidak valid atau sudah dipakai.");
-    await db.update(s.vouchers).set({ bookingId: id, usedAt: new Date() }).where(eq(s.vouchers.id, voucherId));
+    await db.update(s.vouchers).set({ bookingId: lead, usedAt: new Date() }).where(eq(s.vouchers.id, voucherId));
   }
-  await db
-    .update(s.bookings)
-    .set({ status: "assigned", vehicleId, driverId: b.driveMode === "with_driver" ? driverId : null, voucherId, assignedById: user.id, assignedAt: new Date(), assignNote: carpoolWith ? `Digabung dengan ${partner?.code}. ${note}`.trim() : note, updatedAt: new Date() })
-    .where(eq(s.bookings.id, id));
-  await db.insert(s.approvals).values({ bookingId: id, level: 2, approverId: user.id, decision: "approved", note: note || (carpoolWith ? `Digabung dengan ${partner?.code}` : "") });
-  const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, vehicleId));
+  const grouped = everyone.length > 1;
+  const codes = everyone.map((x) => x.code).join(", ");
+  const now = new Date();
+  for (const x of fresh) {
+    const isLead = x.id === lead;
+    await db
+      .update(s.bookings)
+      .set({
+        status: "assigned", vehicleId, driverId: x.driveMode === "with_driver" ? driverId : null,
+        voucherId: isLead && !joinTrip ? voucherId : null, costAllowance: isLead && !joinTrip ? allowance : 0,
+        tripLeadId: grouped ? lead : null, assignedById: user.id, assignedAt: now,
+        assignNote: grouped ? `Perjalanan gabungan: ${codes}. ${note}`.trim() : note, updatedAt: now,
+      })
+      .where(eq(s.bookings.id, x.id));
+    await db.insert(s.approvals).values({ bookingId: x.id, level: 2, approverId: user.id, decision: "approved", note: note || (grouped ? `Digabung: ${codes}` : "") });
+    await notify([x.requesterId], "Booking Approved · kendaraan & driver sudah ditugaskan", `${x.code} · ${veh.plate} · ${fmtDateTime(x.startAt)}${grouped ? " · perjalanan gabungan" : ""}`, `/booking/${x.id}`);
+  }
+  if (grouped) await db.update(s.bookings).set({ tripLeadId: lead, assignNote: `Perjalanan gabungan: ${codes}.` }).where(inArray(s.bookings.id, tripMembersNow.map((x) => x.id)));
   if (driverId) {
     const du = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.driverId, driverId));
-    await notify(du.map((x) => x.id), "Tugas baru", `${b.code} · ${veh.plate} · ${b.destination} · ${fmtDateTime(b.startAt)}`, `/booking/${id}`);
+    await notify(du.map((x) => x.id), grouped ? "Tugas perjalanan gabungan" : "Tugas baru", `${codes} · ${veh.plate} · ${b.destination} · ${fmtDateTime(start)}`, `/booking/${lead}`);
   }
-  await notify([b.requesterId], "Booking Approved · kendaraan & driver sudah ditugaskan", `${b.code} · ${veh.plate} · ${fmtDateTime(b.startAt)}`, `/booking/${id}`);
   revalidatePath("/", "layout");
-  redirect(`/penugasan?ok=${encodeURIComponent(b.code + " disetujui dan ditugaskan")}`);
+  redirect(`/penugasan?ok=${encodeURIComponent(fresh.map((x) => x.code).join(", ") + (grouped ? ` disetujui sebagai perjalanan gabungan (${veh.plate})` : " disetujui dan ditugaskan"))}`);
 }
-
 
 export async function gaDecline(fd: FormData) {
   const user = await requireRole("admin_ga");

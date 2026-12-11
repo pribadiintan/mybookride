@@ -124,6 +124,8 @@ export const bookings = mbr.table(
     assignedAt: ts("assigned_at"),
     assignNote: text("assign_note").notNull().default(""),
     cancelReason: text("cancel_reason").notNull().default(""),
+    tripLeadId: integer("trip_lead_id"), // carpool: bookings sharing one vehicle point to the lead booking (lead points to itself)
+    costAllowance: integer("cost_allowance").notNull().default(0), // toll/parking/other budget approved together with the trip
     cancelRequestedAt: ts("cancel_requested_at"),
     cancelRequestNote: text("cancel_request_note").notNull().default(""),
     ratingDriver: integer("rating_driver"),

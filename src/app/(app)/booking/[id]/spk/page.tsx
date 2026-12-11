@@ -25,7 +25,12 @@ export default async function Spk({ params }: { params: Promise<{ id: string }> 
   const { b, u, d } = row;
   const [v] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, b.vehicleId!));
   const [dr] = b.driverId ? await db.select().from(s.drivers).where(eq(s.drivers.id, b.driverId)) : [];
-  const [vc] = b.voucherId ? await db.select().from(s.vouchers).where(eq(s.vouchers.id, b.voucherId)) : [];
+  const leadId = b.tripLeadId ?? b.id;
+  const [lead] = await db.select({ voucherId: s.bookings.voucherId, costAllowance: s.bookings.costAllowance }).from(s.bookings).where(eq(s.bookings.id, leadId));
+  const [vc] = lead?.voucherId ? await db.select().from(s.vouchers).where(eq(s.vouchers.id, lead.voucherId)) : [];
+  const mates = b.tripLeadId
+    ? await db.select({ code: s.bookings.code, name: s.users.name, passengers: s.bookings.passengers, status: s.bookings.status }).from(s.bookings).innerJoin(s.users, eq(s.users.id, s.bookings.requesterId)).where(eq(s.bookings.tripLeadId, b.tripLeadId))
+    : [];
   const [ga] = b.assignedById ? await db.select().from(s.users).where(eq(s.users.id, b.assignedById)) : [];
   const qr = await QRCode.toDataURL(`SPK ${b.code} ${v.plate}`, { margin: 0, width: 120 });
   const rows: [string, string][] = [
@@ -40,6 +45,8 @@ export default async function Spk({ params }: { params: Promise<{ id: string }> 
     ["Kendaraan", `${v.plate} · ${v.brand} ${v.model} (${v.color})`],
     ["Driver", dr ? `${dr.name} · ${dr.phone}` : "Setir sendiri"],
     ["Voucher BBM", vc ? `${vc.code} · ${rupiah(vc.amount)} · berlaku s/d ${fmtDate(vc.validTo)}` : "-"],
+    ["Plafon tol, parkir & lain", rupiah(lead?.costAllowance ?? 0)],
+    ...(mates.length > 1 ? [["Perjalanan gabungan", mates.filter((m) => m.status !== "cancelled").map((m) => `${m.code} (${m.name}, ${m.passengers} org)`).join("; ")] as [string, string]] : []),
   ];
   return (
     <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:shadow-none">

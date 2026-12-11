@@ -1,5 +1,5 @@
 {
-  "id": "7745fd04-a5d1-4f88-b589-9b07a0f4dead",
+  "id": "e87d100f-b013-43ca-8e53-4f2f7ea2a3a8",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -251,6 +251,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "trip_lead_id": {
+          "name": "trip_lead_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost_allowance": {
+          "name": "cost_allowance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "cancel_requested_at": {
           "name": "cancel_requested_at",

@@ -1,1 +1,1 @@
-export const SEED_VERSION = "6";
+export const SEED_VERSION = "7";

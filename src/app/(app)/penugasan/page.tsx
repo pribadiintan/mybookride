@@ -1,3 +1,4 @@
+import { getSettings } from "@/lib/settings";
 import { GaTabs } from "@/components/ga-tabs";
 import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { Table, td, Badge, btn, Alert } from "@/components/ui";
 import { fmtDateTime, TRAVEL_LABEL, DRIVE_LABEL } from "@/lib/format";
-import { sameDestination } from "@/lib/assign";
+import { canShare } from "@/lib/assign";
 
 export const metadata = { title: "Approval Admin GA" };
 
@@ -15,6 +16,7 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
   await requireRole("admin_ga");
   const db = await getDb();
   await expireBackdated();
+  const settings = await getSettings();
   const rows = await db
     .select({ b: s.bookings, name: s.users.name, div: s.divisions.code })
     .from(s.bookings)
@@ -29,11 +31,11 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
     .where(and(isNotNull(s.bookings.cancelRequestedAt), inArray(s.bookings.status, ["pending", "revise", "approved", "assigned"])))
     .orderBy(s.bookings.startAt);
   const others = await db
-    .select({ id: s.bookings.id, destination: s.bookings.destination, startAt: s.bookings.startAt })
+    .select({ id: s.bookings.id, destination: s.bookings.destination, startAt: s.bookings.startAt, endAt: s.bookings.endAt, passengers: s.bookings.passengers, driveMode: s.bookings.driveMode, travelType: s.bookings.travelType })
     .from(s.bookings)
     .where(and(inArray(s.bookings.status, ["approved", "assigned"])));
   const carpoolCount = (b: (typeof rows)[number]["b"]) =>
-    others.filter((o) => o.id !== b.id && Math.abs(o.startAt.getTime() - b.startAt.getTime()) <= 90 * 60000 && sameDestination(o.destination, b.destination)).length;
+    others.filter((o) => o.id !== b.id && o.startAt.getTime() > Date.now() && canShare(b, o, settings.carpoolWindowMin)).length;
   return (
     <>
       <GaTabs active="perjalanan" />
@@ -67,7 +69,7 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
               </td>
               <td className={td}>{name}<div className="text-xs text-slate-500">{div}</div></td>
               <td className={`${td} text-xs`}>{b.passengers} orang · {DRIVE_LABEL[b.driveMode]}<br />{TRAVEL_LABEL[b.travelType]}</td>
-              <td className={td}>{cp > 0 ? <Badge tone="violet">Bisa digabung ({cp})</Badge> : <span className="text-xs text-slate-400">-</span>}</td>
+              <td className={td}>{cp > 0 ? <Badge tone="sky">Bisa digabung ({cp})</Badge> : <span className="text-xs text-slate-400">-</span>}</td>
               <td className={td}><Link href={`/penugasan/${b.id}`} className={btn.small}>Proses</Link></td>
             </tr>
           );

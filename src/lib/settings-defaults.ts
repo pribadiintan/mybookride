@@ -13,6 +13,7 @@ export type AppSettings = {
   fuelPricePerLiter: number;
   costPerKmBenchmark: number;
   lowUtilizationPct: number;
+  carpoolWindowMin: number; // max difference in departure and return time to share a vehicle
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -30,5 +31,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fuelPricePerLiter: 13000,
   costPerKmBenchmark: 4000,
   lowUtilizationPct: 20,
+  carpoolWindowMin: 60,
 };
 

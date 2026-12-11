@@ -122,7 +122,7 @@ export function driverStateNow(
 }
 
 /** Availability for a slot: returns lists of vehicle & driver ids that are free */
-export async function availabilityForSlot(start: Date, end: Date, settings: AppSettings, excludeBookingId?: number) {
+export async function availabilityForSlot(start: Date, end: Date, settings: AppSettings, excludeBookingId?: number | number[]) {
   const db = await getDb();
   const [vehicles, drivers, busy, leaves] = await Promise.all([
     db.select().from(s.vehicles).where(eq(s.vehicles.active, true)),
@@ -131,7 +131,8 @@ export async function availabilityForSlot(start: Date, end: Date, settings: AppS
     db.select().from(s.driverLeaves).where(and(lte(s.driverLeaves.startDate, jktDate(end)), gte(s.driverLeaves.endDate, jktDate(start)))),
   ]);
   const maint = await loadMaintenance(jktDate(start), jktDate(end));
-  const busyList = busy.filter((b) => b.id !== excludeBookingId);
+  const excl = new Set(Array.isArray(excludeBookingId) ? excludeBookingId : excludeBookingId ? [excludeBookingId] : []);
+  const busyList = busy.filter((b) => !excl.has(b.id));
   const busyV = new Set(busyList.map((b) => b.vehicleId));
   const busyD = new Set(busyList.map((b) => b.driverId));
   const maintV = new Set(maint.map((m) => m.vehicleId));
@@ -266,3 +267,14 @@ async function expireBackdatedRaw() {
 }
 
 export const worksOn = (d: { workDays?: string | null }, date: Date) => (d.workDays ?? "1,2,3,4,5,6").split(",").includes(String(new Date(date.getTime() + 7 * 3600_000).getUTCDay()));
+
+/** Costs within what was approved with the trip (fuel voucher + toll/parking allowance) need no further approval. */
+export async function costWithinBudget(b: { id: number; tripLeadId: number | null }, c: { fuel: number; toll: number; parking: number; other: number }) {
+  const db = await getDb();
+  const leadId = b.tripLeadId ?? b.id;
+  const [lead] = await db.select({ voucherId: s.bookings.voucherId, allowance: s.bookings.costAllowance }).from(s.bookings).where(eq(s.bookings.id, leadId));
+  const [v] = lead?.voucherId ? await db.select({ amount: s.vouchers.amount }).from(s.vouchers).where(eq(s.vouchers.id, lead.voucherId)) : [];
+  const fuelBudget = v?.amount ?? 0, allowance = lead?.allowance ?? 0;
+  const ok = c.fuel <= fuelBudget && c.toll + c.parking + c.other <= allowance;
+  return { ok, fuelBudget, allowance };
+}

@@ -14,7 +14,7 @@ export async function GaTabs({ active }: { active: "perjalanan" | "serah" | "bia
   const tabs = [
     { k: "perjalanan", href: "/penugasan", label: "Approval Perjalanan", n: a.n },
     { k: "serah", href: "/serah-terima", label: "Serah Terima Kendaraan", n: h.n },
-    { k: "biaya", href: "/biaya", label: "Biaya Perjalanan", n: c.n },
+    { k: "biaya", href: "/biaya", label: "Verifikasi Biaya", n: c.n },
     { k: "voucher", href: "/voucher", label: "Voucher BBM", n: 0 },
   ];
   return (

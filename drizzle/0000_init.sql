@@ -39,6 +39,8 @@ CREATE TABLE "mbr"."bookings" (
 	"assigned_at" timestamp with time zone,
 	"assign_note" text DEFAULT '' NOT NULL,
 	"cancel_reason" text DEFAULT '' NOT NULL,
+	"trip_lead_id" integer,
+	"cost_allowance" integer DEFAULT 0 NOT NULL,
 	"cancel_requested_at" timestamp with time zone,
 	"cancel_request_note" text DEFAULT '' NOT NULL,
 	"rating_driver" integer,

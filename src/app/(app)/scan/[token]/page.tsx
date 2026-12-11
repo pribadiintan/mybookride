@@ -6,7 +6,7 @@ import { getDb, schema as s } from "@/db";
 import { getSettings } from "@/lib/settings";
 import { docFlags, fleetSnapshot, canHandleHandover } from "@/lib/domain";
 import { Card, PageHeader, Badge, btn, input, Alert, Field } from "@/components/ui";
-import { fmtDateTime, fmtDate, num } from "@/lib/format";
+import { fmtDateTime, fmtDate, num, rupiah } from "@/lib/format";
 import { handover } from "../../serah-terima/actions";
 import { PhotoInput } from "./photo-input";
 
@@ -30,7 +30,21 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
     .leftJoin(s.drivers, eq(s.drivers.id, s.bookings.driverId))
     .where(and(eq(s.bookings.vehicleId, v.id), inArray(s.bookings.status, ["assigned", "in_use"])))
     .orderBy(s.bookings.startAt);
-  const bookings = all.filter(({ b }) => canHandleHandover(user, b));
+  const allowed = all.filter(({ b }) => canHandleHandover(user, b));
+  // carpool: one check-out/check-in covers everyone in the shared trip, so show one card per trip
+  const seen = new Set<number>();
+  const bookings = allowed.filter(({ b }) => {
+    if (!b.tripLeadId) return true;
+    if (seen.has(b.tripLeadId)) return false;
+    seen.add(b.tripLeadId);
+    return true;
+  });
+  const ridersOf = (b: (typeof all)[number]["b"]) => (b.tripLeadId ? all.filter((x) => x.b.tripLeadId === b.tripLeadId) : []);
+  const leadIds = [...new Set(bookings.map(({ b }) => b.tripLeadId ?? b.id))];
+  const budgets = leadIds.length
+    ? await db.select({ id: s.bookings.id, allowance: s.bookings.costAllowance, voucher: s.vouchers.amount }).from(s.bookings).leftJoin(s.vouchers, eq(s.vouchers.id, s.bookings.voucherId)).where(inArray(s.bookings.id, leadIds))
+    : [];
+  const budgetOf = (b: { id: number; tripLeadId: number | null }) => budgets.find((x) => x.id === (b.tripLeadId ?? b.id));
   const flags = docFlags(v, settings.docReminderDays).filter((f) => f.state !== "ok");
   const now = new Date();
   return (
@@ -49,7 +63,15 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
           return (
             <Card key={b.id} title={<span>{type === "checkout" ? "Check-out (kendaraan keluar)" : "Check-in (kendaraan kembali)"} · <Link className="text-brand-700 hover:underline" href={`/booking/${b.id}`}>{b.code}</Link></span>}>
               <p className="mb-3 text-sm text-slate-600">
-                {name} · {b.destination}<br />
+                {ridersOf(b).length > 1 ? (
+                  <>
+                    <b>Perjalanan gabungan · {ridersOf(b).reduce((a, r) => a + r.b.passengers, 0)} orang</b> · {b.destination}
+                    {ridersOf(b).map((r) => <span key={r.b.id} className="block text-xs">{r.b.code} · {r.name} · {r.b.passengers} org</span>)}
+                  </>
+                ) : (
+                  <>{name} · {b.destination}</>
+                )}
+                <br />
                 {fmtDateTime(b.startAt)} s/d {fmtDateTime(b.endAt)}
                 {b.status === "in_use" && b.endAt < now && <><br /><Badge tone="red">Terlambat kembali</Badge></>}
                 <br />Driver: {driver ? `${driver} (${driverPhone})` : "setir sendiri"}
@@ -75,6 +97,7 @@ export default async function Scan({ params, searchParams }: { params: Promise<{
                   {type === "checkin" && (
                     <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-3">
                       <legend className="px-1 text-sm font-bold text-slate-700">Biaya perjalanan (isi sesuai struk)</legend>
+                      <p className="text-xs text-slate-500 sm:col-span-3">Disetujui bersama perjalanan: voucher BBM {rupiah(budgetOf(b)?.voucher ?? 0)} · plafon tol/parkir/lain {rupiah(budgetOf(b)?.allowance ?? 0)}. Selama tidak melebihi, biaya langsung tercatat.</p>
                       <Field label="BBM (Rp)"><input name="fuel" type="number" min={0} className={input} /></Field>
                       <Field label="Liter BBM"><input name="fuelLiters" type="number" step="0.1" min={0} className={input} /></Field>
                       <Field label="Tol (Rp)"><input name="toll" type="number" min={0} className={input} /></Field>

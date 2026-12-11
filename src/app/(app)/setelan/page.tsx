@@ -17,6 +17,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card title="Rules">
           <form action={updateSettings} className="grid gap-3 sm:grid-cols-2">
             <Field label="Nama perusahaan (di SPK)" className="sm:col-span-2"><input name="companyName" defaultValue={st.companyName} className={input} /></Field>
+            <Field label="Gabung perjalanan: selisih jam berangkat & pulang maks. (menit)"><input name="carpoolWindowMin" type="number" defaultValue={st.carpoolWindowMin} className={input} /></Field>
             <Field label="Tandai approval terlambat setelah (hari)"><input name="staleApprovalDays" type="number" defaultValue={st.staleApprovalDays} className={input} /></Field>
             <Field label="Jam operasional mulai"><input name="operatingStart" type="time" defaultValue={st.operatingStart} className={input} /></Field>
             <Field label="Jam operasional selesai"><input name="operatingEnd" type="time" defaultValue={st.operatingEnd} className={input} /></Field>

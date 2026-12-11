@@ -25,7 +25,7 @@ export async function loadPeriod(fromD: Date, toD: Date) {
     .select({
       id: s.bookings.id, code: s.bookings.code, status: s.bookings.status, divisionId: s.bookings.divisionId, vehicleId: s.bookings.vehicleId, driverId: s.bookings.driverId,
       startAt: s.bookings.startAt, endAt: s.bookings.endAt, createdAt: s.bookings.createdAt, destination: s.bookings.destination, passengers: s.bookings.passengers,
-      ratingDriver: s.bookings.ratingDriver, ratingGa: s.bookings.ratingGa,
+      ratingDriver: s.bookings.ratingDriver, ratingGa: s.bookings.ratingGa, tripLeadId: s.bookings.tripLeadId,
     })
     .from(s.bookings)
     .where(and(gte(s.bookings.startAt, fromD), lt(s.bookings.startAt, toD)));
@@ -81,13 +81,21 @@ export async function managementInsights(range: { from: string; to: string }, se
   const byDiv = new Map<number, { cost: number; trips: number; km: number }>();
   const perVehicle = new Map<number, { hours: number; trips: number; km: number; liters: number; fuel: number; cost: number }>();
   const perDriver = new Map<number, { hours: number; trips: number }>();
+  // carpool: a trip shared by several bookings is one vehicle run; its cost is split over divisions by passengers
+  const groupPax = new Map<number, number>();
+  trips.forEach((b) => b.tripLeadId && groupPax.set(b.tripLeadId, (groupPax.get(b.tripLeadId) || 0) + b.passengers));
   for (const b of trips) {
-    const c = costBy.get(b.id);
-    const km = kmBy.get(b.id) || 0;
-    const tc = c ? c.fuel + c.toll + c.parking + c.other : 0;
-    if (c) { fuel += c.fuel; toll += c.toll; parking += c.parking; other += c.other; liters += c.fuelLiters; }
+    const lead = b.tripLeadId ?? b.id;
+    const isLead = lead === b.id;
+    const c = costBy.get(lead);
+    const tripKm = kmBy.get(lead) ?? kmBy.get(b.id) ?? 0;
+    const tripCost = c ? c.fuel + c.toll + c.parking + c.other : 0;
+    const share = b.tripLeadId ? b.passengers / (groupPax.get(lead) || b.passengers) : 1;
+    if (c && isLead) { fuel += c.fuel; toll += c.toll; parking += c.parking; other += c.other; liters += c.fuelLiters; }
     const d = byDiv.get(b.divisionId) || { cost: 0, trips: 0, km: 0 };
-    d.cost += tc; d.trips++; d.km += km; byDiv.set(b.divisionId, d);
+    d.cost += tripCost * share; d.trips++; d.km += tripKm * share; byDiv.set(b.divisionId, d);
+    if (!isLead) continue; // vehicle & driver time counted once per trip
+    const km = tripKm, tc = tripCost;
     const h = Math.min(24 * 7, (Math.min(b.endAt.getTime(), effTo.getTime()) - b.startAt.getTime()) / 3600000);
     const hrsOp = Math.min(h, Math.ceil(h / 24) * opHours);
     const pv = perVehicle.get(b.vehicleId!) || { hours: 0, trips: 0, km: 0, liters: 0, fuel: 0, cost: 0 };
@@ -112,7 +120,7 @@ export async function managementInsights(range: { from: string; to: string }, se
   const monthFrac = days / 30.44;
   const fixed = Math.round(activeV.reduce((a, v) => a + v.monthlyFixedCost, 0) * monthFrac);
   const opex = variable + maintCost + fixed;
-  const totalKm = [...kmBy.entries()].filter(([k]) => trips.some((t) => t.id === k)).reduce((a, [, v]) => a + v, 0);
+  const totalKm = [...kmBy.entries()].filter(([k]) => trips.some((t) => t.id === k && (t.tripLeadId ?? t.id) === k)).reduce((a, [, v]) => a + v, 0);
 
   // utilization
   let workdays = 0;
@@ -157,16 +165,22 @@ export async function managementInsights(range: { from: string; to: string }, se
   const overloaded = dUtil.filter((x) => x.hours > avgDh * 1.4).sort((a, b) => b.hours - a.hours);
   const underloaded = dUtil.filter((x) => x.hours < avgDh * 0.5).sort((a, b) => a.hours - b.hours);
 
+  // carpool realised: bookings that actually shared a vehicle
+  const leads = new Map<number, number>();
+  trips.forEach((b) => b.tripLeadId && leads.set(b.tripLeadId, (leads.get(b.tripLeadId) || 0) + 1));
+  const carpoolDone = { trips: leads.size, bookings: [...leads.values()].reduce((a, n) => a + n, 0), saved: [...leads.values()].reduce((a, n) => a + n - 1, 0) };
   // carpool potential
-  const sorted = [...done].sort((a, b) => +a.startAt - +b.startAt);
+  const win = settings.carpoolWindowMin * 60000;
+  const sorted = [...done].filter((b) => !b.tripLeadId).sort((a, b) => +a.startAt - +b.startAt);
   const used = new Set<number>();
   let carpoolPairs = 0, carpoolSaving = 0;
   for (let i = 0; i < sorted.length; i++) {
     const a = sorted[i];
     if (used.has(a.id)) continue;
-    for (let j = i + 1; j < sorted.length && sorted[j].startAt.getTime() - a.startAt.getTime() <= 60 * 60000; j++) {
+    for (let j = i + 1; j < sorted.length && sorted[j].startAt.getTime() - a.startAt.getTime() <= win; j++) {
       const b = sorted[j];
       if (used.has(b.id) || a.vehicleId === b.vehicleId) continue;
+      if (Math.abs(+a.endAt - +b.endAt) > win) continue; // returning at very different times cannot share
       if (sameDestination(a.destination, b.destination) && a.passengers + b.passengers <= 7) {
         used.add(a.id); used.add(b.id);
         carpoolPairs++;
@@ -240,7 +254,9 @@ export async function managementInsights(range: { from: string; to: string }, se
   if (reducible > 0)
     insights.push({ tone: "amber", icon: "car", title: "Armada berlebih", value: `${reducible} unit`, text: `Bisa dikurangi, hemat ±${rupiah(reduceSaving)}/bulan. Puncak pemakaian hanya ${peak} unit.` });
   if (carpoolPairs > 0)
-    insights.push({ tone: "sky", icon: "carpool", title: "Peluang gabung perjalanan", value: rupiah(carpoolSaving), text: `${carpoolPairs} pasang perjalanan ke tujuan sama, jam berangkat ≤1 jam.` });
+    insights.push({ tone: "sky", icon: "carpool", title: "Peluang gabung perjalanan", value: rupiah(carpoolSaving), text: `${carpoolPairs} pasang perjalanan ke tujuan sama, jam berangkat & pulang ≤${settings.carpoolWindowMin} menit, belum digabung.` });
+  if (carpoolDone.trips > 0)
+    insights.push({ tone: "emerald", icon: "carpool", title: "Sudah digabung", value: `${carpoolDone.saved} trip hemat`, text: `${carpoolDone.bookings} booking berangkat dalam ${carpoolDone.trips} kendaraan, bukan ${carpoolDone.bookings}.` });
   if (peak >= activeDrivers * 0.9)
     insights.push({ tone: "sky", icon: "driver", title: "Driver jadi batas kapasitas", value: `${peak}/${activeDrivers}`, text: "Puncak pemakaian ≈ jumlah driver aktif. Tambah driver atau dorong setir sendiri, bukan tambah mobil." });
   if (heavyMaint[0])
@@ -255,7 +271,7 @@ export async function managementInsights(range: { from: string; to: string }, se
     ym, days, opex, variable, fuel, toll, parking, other, liters, maintCost, routineMaint, taxCost, incidentCost, fixed, totalKm, costPerKm,
     trips: trips.length, totalBookings: bookings.length, cancelled, rejected, lateReturns, avgApprovalH, stale,
     avgUtil, low, peak, reducible, reduceSaving, util, fuelEff, fuelWaste, dUtil, avgDh, overloaded, underloaded,
-    carpoolPairs, carpoolSaving, heavyMaint, divRows, ratingDriver: avg(rd), ratingGa: avg(rg), insights, activeVehicles: activeV.length,
+    carpoolPairs, carpoolSaving, carpoolDone, heavyMaint, divRows, ratingDriver: avg(rd), ratingGa: avg(rg), insights, activeVehicles: activeV.length,
   };
 }
 

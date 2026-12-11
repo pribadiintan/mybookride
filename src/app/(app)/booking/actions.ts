@@ -1,11 +1,11 @@
 "use server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireUser, hasRole } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { availabilityForSlot, approverFor, notify, adminGaIds, unratedBooking, expireBackdated } from "@/lib/domain";
+import { availabilityForSlot, approverFor, notify, adminGaIds, unratedBooking, expireBackdated, costWithinBudget } from "@/lib/domain";
 import { fromJkt, jktDate, fmtDateTime, toLocalInput } from "@/lib/format";
 
 function parseLocal(v: FormDataEntryValue | null): Date | null {
@@ -111,8 +111,18 @@ export async function cancelBooking(fd: FormData) {
   if (!b) return;
   if (!hasRole(user, "admin_ga")) return;
   if (!["pending", "revise", "approved", "assigned"].includes(b.status)) return;
-  await db.update(s.bookings).set({ status: "cancelled", cancelReason: reason, updatedAt: new Date() }).where(eq(s.bookings.id, id));
-  if (b.voucherId) await db.update(s.vouchers).set({ bookingId: null, usedAt: null }).where(eq(s.vouchers.id, b.voucherId));
+  await db.update(s.bookings).set({ status: "cancelled", cancelReason: reason, tripLeadId: null, updatedAt: new Date() }).where(eq(s.bookings.id, id));
+  // carpool: the rest of the trip keeps going; hand the trip (voucher, allowance) to the next member if the lead left
+  const rest = b.tripLeadId ? (await db.select().from(s.bookings).where(eq(s.bookings.tripLeadId, b.tripLeadId))).filter((x) => x.id !== id && x.status === "assigned") : [];
+  if (rest.length) {
+    const newLead = b.tripLeadId === id ? rest[0].id : b.tripLeadId!;
+    if (b.tripLeadId === id) {
+      await db.update(s.bookings).set({ voucherId: b.voucherId, costAllowance: b.costAllowance }).where(eq(s.bookings.id, newLead));
+      if (b.voucherId) await db.update(s.vouchers).set({ bookingId: newLead }).where(eq(s.vouchers.id, b.voucherId));
+      await db.update(s.bookings).set({ voucherId: null, costAllowance: 0 }).where(eq(s.bookings.id, id));
+    }
+    await db.update(s.bookings).set({ tripLeadId: rest.length > 1 ? newLead : null }).where(inArray(s.bookings.id, rest.map((x) => x.id)));
+  } else if (b.voucherId) await db.update(s.vouchers).set({ bookingId: null, usedAt: null }).where(eq(s.vouchers.id, b.voucherId));
   const driverUser = b.driverId ? await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.driverId, b.driverId)) : [];
   await notify([b.requesterId, ...driverUser.map((d) => d.id)], "Booking dibatalkan Admin GA", `${b.code} · ${b.destination} · ${reason}`, `/booking/${id}`);
   revalidatePath("/", "layout");
@@ -164,10 +174,15 @@ export async function submitCost(_: unknown, fd: FormData) {
   if (!b || b.status !== "returned" || (b.requesterId !== user.id && !hasRole(user, "admin_ga"))) return { error: "Tidak bisa melaporkan biaya untuk booking ini." };
   const n = (k: string) => Math.max(0, Math.round(Number(String(fd.get(k) || "0").replace(/[^\d.]/g, "")) || 0));
   const fuelLiters = Math.max(0, Number(fd.get("fuelLiters") || 0));
-  const existing = await db.select().from(s.tripCosts).where(eq(s.tripCosts.bookingId, id));
+  const existing = await db.select().from(s.tripCosts).where(eq(s.tripCosts.bookingId, b.tripLeadId ?? id));
   if (existing.some((c) => c.status !== "rejected")) return { error: "Laporan biaya sudah dikirim." };
-  await db.insert(s.tripCosts).values({ bookingId: id, fuel: n("fuel"), fuelLiters, toll: n("toll"), parking: n("parking"), other: n("other"), note: String(fd.get("note") || ""), submittedById: user.id });
-  await notify(await adminGaIds(), "Laporan biaya perjalanan baru", `${b.code} · ${b.destination}`, `/biaya`);
+  const c = { fuel: n("fuel"), toll: n("toll"), parking: n("parking"), other: n("other") };
+  const budget = await costWithinBudget(b, c);
+  await db.insert(s.tripCosts).values({
+    bookingId: b.tripLeadId ?? id, ...c, fuelLiters, note: String(fd.get("note") || ""), submittedById: user.id,
+    ...(budget.ok ? { status: "approved", reviewedAt: new Date(), reviewNote: "Otomatis: dalam voucher & plafon yang disetujui" } : {}),
+  });
+  if (!budget.ok) await notify(await adminGaIds(), "Biaya perjalanan melebihi plafon · perlu verifikasi", `${b.code} · ${b.destination}`, `/biaya`);
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -19,6 +19,7 @@ export async function updateSettings(fd: FormData) {
     requireRating: fd.get("requireRating") === "on",
     blockExpiredDocs: fd.get("blockExpiredDocs") === "on",
     staleApprovalDays: n("staleApprovalDays", 1, 30),
+    carpoolWindowMin: n("carpoolWindowMin", 15, 240),
     docReminderDays: n("docReminderDays", 1, 120),
     serviceReminderKm: n("serviceReminderKm", 100, 5000),
     fuelPricePerLiter: n("fuelPricePerLiter", 1000, 50000),

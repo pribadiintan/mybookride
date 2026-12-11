@@ -231,12 +231,13 @@ export async function seed(db: DB, now = new Date()) {
     inactiveAt: d.active === false ? new Date(now.getTime() - between(10, 90) * 24 * hourMs) : null,
   }));
   await db.insert(s.users).values(driverUsers);
-  await db.insert(s.driverLeaves).values([
+  const leaveRows = [
     { driverId: 2, startDate: addDays(today, -1), endDate: addDays(today, 2), reason: "Cuti tahunan" },
     { driverId: 17, startDate: today, endDate: today, reason: "Sakit" },
     { driverId: 8, startDate: addDays(today, 5), endDate: addDays(today, 9), reason: "Cuti tahunan" },
     { driverId: 21, startDate: addDays(today, -20), endDate: addDays(today, -16), reason: "Cuti tahunan" },
-  ]);
+  ];
+  await db.insert(s.driverLeaves).values(leaveRows);
 
   // vehicles
   type V = typeof s.vehicles.$inferInsert & { id: number; _w: number; _kmpl: number; _kir: boolean };
@@ -331,17 +332,25 @@ export async function seed(db: DB, now = new Date()) {
   let code = 0;
   const bCode = (d: Date) => `BR-${jktDate(d).replace(/-/g, "").slice(2)}-${String(++code).padStart(4, "0")}`;
 
+  // upcoming trips never go to a vehicle whose tax/KIR is expired (the app blocks those)
+  const docsOk = (v: V, a: number) => {
+    if (a < now.getTime()) return true;
+    const day = jktDate(new Date(a));
+    if (maint.some((m) => m.vehicleId === v.id && m.status !== "done" && m.startDate <= day && m.endDate >= day)) return false; // in the workshop
+    return (!v.taxDue || v.taxDue >= today) && (!v.tax5Due || v.tax5Due >= today) && (!v.kirDue || v.kirDue >= today);
+  };
   const pickVehicle = (a: number, b: number, pax: number) => {
     for (let k = 0; k < 40; k++) {
       const v = activeVehicles[weighted(vW)];
-      if ((v.seats as number) >= pax && v.type !== "Pikap" && free(busyV, v.id, a, b)) return v;
+      if ((v.seats as number) >= pax && v.type !== "Pikap" && docsOk(v, a) && free(busyV, v.id, a, b)) return v;
     }
-    return activeVehicles.find((v) => (v.seats as number) >= pax && free(busyV, v.id, a, b));
+    return activeVehicles.find((v) => (v.seats as number) >= pax && docsOk(v, a) && free(busyV, v.id, a, b));
   };
   const pickDriver = (a: number, b: number, pref?: number) => {
     if (pref && free(busyD, pref, a, b)) return drivers[pref - 1];
     const dowA = new Date(a + 7 * hourMs).getUTCDay();
-    const works = (d: Dr) => (d.workDays ?? "1,2,3,4,5,6").split(",").includes(String(dowA));
+    const dayA = jktDate(new Date(a));
+    const works = (d: Dr) => (d.workDays ?? "1,2,3,4,5,6").split(",").includes(String(dowA)) && !leaveRows.some((l) => l.driverId === d.id && l.startDate <= dayA && l.endDate >= dayA);
     for (let k = 0; k < 30; k++) {
       const d = pick(activeDrivers);
       if (works(d) && free(busyD, d.id, a, b)) return d;
@@ -353,6 +362,7 @@ export async function seed(db: DB, now = new Date()) {
     start: Date; end: Date; status: string; requester?: U; level?: number; createdAt?: Date;
     dest?: [string, number, number]; withHandover?: "out" | "both"; cost?: "approved" | "pending" | "rejected" | "none";
     rated?: boolean; assign?: boolean; driveMode?: string; pax?: number; purpose?: string; driverPref?: number; cancelNote?: string;
+    seatsNeeded?: number; joinLead?: B; travelType?: string;
   }) => {
     const u = opts.requester || pick(requesters);
     // a TL/Leader's own booking skips TL approval and goes straight to Admin GA
@@ -367,25 +377,34 @@ export async function seed(db: DB, now = new Date()) {
     const createdAt = opts.createdAt || new Date(Math.min(a - between(1, 6) * 24 * hourMs - between(0, 8) * hourMs, now.getTime() - between(20, 60) * hourMs));
     const bk: B = {
       id, code: bCode(createdAt), requesterId: u.id, divisionId: u.divisionId as number, passengers: pax, driveMode,
-      travelType: pick(["round_trip", "round_trip", "round_trip", "one_way"]),
+      travelType: opts.travelType || pick(["round_trip", "round_trip", "round_trip", "one_way"]),
       destination: dest[0], purpose: opts.purpose || pick(PURPOSES), estimateKm: dest[1], startAt: opts.start, endAt: opts.end,
       status: opts.status, currentLevel: opts.level || 1, createdAt, updatedAt: createdAt,
     };
     const needsAssign = opts.assign ?? ["assigned", "in_use", "returned"].includes(opts.status);
-    if (needsAssign) {
-      const v = pickVehicle(a, b, pax);
+    if (needsAssign && opts.joinLead) {
+      // carpool member: shares the lead's vehicle & driver
+      const L = opts.joinLead;
+      bk.vehicleId = L.vehicleId; bk.driverId = L.driverId; bk.assignedById = L.assignedById; bk.assignedAt = L.assignedAt;
+      bk.tripLeadId = L.id; L.tripLeadId = L.id;
+      bk.assignNote = L.assignNote = "Perjalanan gabungan";
+    } else if (needsAssign) {
+      const v = pickVehicle(a, b, opts.seatsNeeded ?? pax);
       if (!v) return null;
-      occupy(busyV, v.id, a, b);
+      // a vehicle still out (in use) stays busy until it is checked in, even past its planned return
+      const occEnd = opts.status === "in_use" && b < now.getTime() ? now.getTime() + 48 * hourMs : b;
+      occupy(busyV, v.id, a, occEnd);
       bk.vehicleId = v.id;
       if (driveMode === "with_driver") {
         const d = pickDriver(a, b, opts.driverPref);
         if (!d) return null;
-        occupy(busyD, d.id, a, b);
+        occupy(busyD, d.id, a, occEnd);
         bk.driverId = d.id;
       }
       bk.assignedById = pick(adminGa);
       bk.assignedAt = new Date(Math.min(a - 2 * hourMs, createdAt.getTime() + between(3, 30) * hourMs, now.getTime() - between(1, 5) * hourMs));
       bk.voucherId = newVoucher(jktDate(opts.start), true, id, opts.start);
+      bk.costAllowance = Math.ceil((dest[2] + 30_000) / 10_000) * 10_000; // toll + parking budget approved with the trip
     }
     // approvals
     const div = bk.divisionId;
@@ -499,8 +518,14 @@ export async function seed(db: DB, now = new Date()) {
   const opsUsers = requesters.filter((u) => u.divisionId === 1 || u.divisionId === 9);
   [[8, 0], [8, 30], [9, 0]].forEach(([h, m], i) => {
     const start = timeOn(carpoolDate, h, m);
-    makeBooking({ start, end: new Date(start.getTime() + 6 * hourMs), status: "approved", dest: cDest, requester: opsUsers[i * 3], pax: i + 1, driveMode: "with_driver", purpose: "Inspeksi progres pekerjaan", createdAt: new Date(nowMs - between(20, 40) * hourMs) });
+    makeBooking({ start, end: new Date(start.getTime() + 6 * hourMs), status: "approved", dest: cDest, requester: opsUsers[i * 3], pax: i + 1, driveMode: "with_driver", purpose: "Inspeksi progres pekerjaan", travelType: "round_trip", createdAt: new Date(nowMs - between(20, 40) * hourMs) });
   });
+  // a carpool trip already assigned the same morning (2 bookings in one 7-seater, seats left), so GA can also "join" it
+  {
+    const st = timeOn(carpoolDate, 8, 0);
+    const lead = makeBooking({ start: st, end: new Date(st.getTime() + 7 * hourMs), status: "assigned", dest: cDest, requester: opsUsers[12], pax: 1, driveMode: "with_driver", purpose: "Rapat koordinasi lapangan", travelType: "round_trip", seatsNeeded: 7 });
+    if (lead) makeBooking({ start: new Date(st.getTime() + 30 * 60000), end: new Date(st.getTime() + 7 * hourMs), status: "assigned", dest: cDest, requester: opsUsers[15], pax: 2, driveMode: "with_driver", purpose: "Survei lokasi", travelType: "round_trip", joinLead: lead });
+  }
   for (let k = 0; k < 7; k++) {
     const start = timeOn(addDays(today, between(1, 5)), between(6, 13), pick([0, 30]));
     makeBooking({ start, end: new Date(start.getTime() + between(2, 8) * hourMs), status: "approved", createdAt: new Date(nowMs - between(5, 50) * hourMs) });

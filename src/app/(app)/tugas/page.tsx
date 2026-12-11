@@ -36,10 +36,21 @@ export default async function DriverTasks({ searchParams }: { searchParams: Prom
     base().where(and(eq(s.bookings.driverId, user.driverId), inArray(s.bookings.status, ["assigned", "in_use"]))).orderBy(s.bookings.startAt),
     base().where(and(eq(s.bookings.driverId, user.driverId), eq(s.bookings.status, "returned"))).orderBy(desc(s.bookings.endAt)).limit(5),
   ]);
+  // carpool: one card per shared trip (the earliest booking), listing everyone on board
+  const groups = new Map<number, typeof active>();
+  for (const x of active) if (x.b.tripLeadId) groups.set(x.b.tripLeadId, [...(groups.get(x.b.tripLeadId) || []), x]);
+  const seen = new Set<number>();
+  const merged = active.filter((x) => {
+    if (!x.b.tripLeadId) return true;
+    if (seen.has(x.b.tripLeadId)) return false;
+    seen.add(x.b.tripLeadId);
+    return true;
+  });
+  const riders = (x: (typeof active)[number]) => (x.b.tripLeadId ? groups.get(x.b.tripLeadId)! : [x]);
   const now = new Date();
   const today = jktDate(now);
-  const onTrip = active.filter((x) => x.b.status === "in_use");
-  const upcoming = active.filter((x) => x.b.status === "assigned");
+  const onTrip = merged.filter((x) => x.b.status === "in_use");
+  const upcoming = merged.filter((x) => x.b.status === "assigned");
   const todays = upcoming.filter((x) => jktDate(x.b.startAt) <= today);
   const later = upcoming.filter((x) => jktDate(x.b.startAt) > today);
 
@@ -57,7 +68,13 @@ export default async function DriverTasks({ searchParams }: { searchParams: Prom
         <dl className="mt-3 space-y-1.5 text-sm text-slate-700">
           <div className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {x.b.destination} · {TRAVEL_LABEL[x.b.travelType] || "Pulang Pergi"}</div>
           <div className="flex items-center gap-2"><Clock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {fmtDateTime(x.b.startAt)} – {jktDate(x.b.startAt) === jktDate(x.b.endAt) ? fmtTime(x.b.endAt) : fmtDateTime(x.b.endAt)}</div>
-          <div className="flex items-center gap-2"><Users className="h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {x.requester} · {x.b.passengers} penumpang</div>
+          <div className="flex items-start gap-2"><Users className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+            {riders(x).length > 1 ? (
+              <span><b>Perjalanan gabungan · {riders(x).reduce((a, r) => a + r.b.passengers, 0)} penumpang</b>{riders(x).map((r) => <span key={r.b.id} className="block text-xs text-slate-600">{r.requester} · {r.b.passengers} org · {fmtTime(r.b.startAt)}–{fmtTime(r.b.endAt)}</span>)}</span>
+            ) : (
+              <span>{x.requester} · {x.b.passengers} penumpang</span>
+            )}
+          </div>
         </dl>
         {kind !== "later" && (
           <Link href={`/scan/${x.token}`} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 py-3 text-base font-bold text-white hover:bg-brand-800">
