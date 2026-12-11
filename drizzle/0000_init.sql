@@ -1,11 +1,13 @@
-CREATE TABLE "approval_matrix" (
+CREATE SCHEMA "mbr";
+--> statement-breakpoint
+CREATE TABLE "mbr"."approval_matrix" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"division_id" integer NOT NULL,
 	"level" integer NOT NULL,
 	"approver_id" integer NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "approvals" (
+CREATE TABLE "mbr"."approvals" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"booking_id" integer NOT NULL,
 	"level" integer NOT NULL,
@@ -15,7 +17,7 @@ CREATE TABLE "approvals" (
 	"decided_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "bookings" (
+CREATE TABLE "mbr"."bookings" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"code" text NOT NULL,
 	"requester_id" integer NOT NULL,
@@ -44,7 +46,7 @@ CREATE TABLE "bookings" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "divisions" (
+CREATE TABLE "mbr"."divisions" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"code" text NOT NULL,
 	"name" text NOT NULL,
@@ -53,7 +55,7 @@ CREATE TABLE "divisions" (
 	"active" boolean DEFAULT true NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "driver_leaves" (
+CREATE TABLE "mbr"."driver_leaves" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"driver_id" integer NOT NULL,
 	"start_date" date NOT NULL,
@@ -61,7 +63,7 @@ CREATE TABLE "driver_leaves" (
 	"reason" text DEFAULT 'Cuti' NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "drivers" (
+CREATE TABLE "mbr"."drivers" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"emp_no" text NOT NULL,
 	"name" text NOT NULL,
@@ -74,7 +76,7 @@ CREATE TABLE "drivers" (
 	"active" boolean DEFAULT true NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "handovers" (
+CREATE TABLE "mbr"."handovers" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"booking_id" integer NOT NULL,
 	"type" text NOT NULL,
@@ -87,7 +89,7 @@ CREATE TABLE "handovers" (
 	"at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "incidents" (
+CREATE TABLE "mbr"."incidents" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"vehicle_id" integer NOT NULL,
 	"booking_id" integer,
@@ -102,7 +104,7 @@ CREATE TABLE "incidents" (
 	"resolved_note" text DEFAULT '' NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "maintenance" (
+CREATE TABLE "mbr"."maintenance" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"vehicle_id" integer NOT NULL,
 	"type" text NOT NULL,
@@ -115,12 +117,12 @@ CREATE TABLE "maintenance" (
 	"status" text DEFAULT 'scheduled' NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "app_meta" (
+CREATE TABLE "mbr"."app_meta" (
 	"key" text PRIMARY KEY NOT NULL,
 	"value" text NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "notifications" (
+CREATE TABLE "mbr"."notifications" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"user_id" integer NOT NULL,
 	"title" text NOT NULL,
@@ -130,12 +132,12 @@ CREATE TABLE "notifications" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "settings" (
+CREATE TABLE "mbr"."settings" (
 	"id" integer PRIMARY KEY NOT NULL,
 	"data" jsonb NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "trip_costs" (
+CREATE TABLE "mbr"."trip_costs" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"booking_id" integer NOT NULL,
 	"fuel" integer DEFAULT 0 NOT NULL,
@@ -152,7 +154,7 @@ CREATE TABLE "trip_costs" (
 	"review_note" text DEFAULT '' NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "users" (
+CREATE TABLE "mbr"."users" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"emp_no" text NOT NULL,
 	"name" text NOT NULL,
@@ -169,7 +171,7 @@ CREATE TABLE "users" (
 	CONSTRAINT "users_email_unique" UNIQUE("email")
 );
 --> statement-breakpoint
-CREATE TABLE "vehicles" (
+CREATE TABLE "mbr"."vehicles" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"category" text DEFAULT 'kendaraan' NOT NULL,
 	"plate" text NOT NULL,
@@ -197,7 +199,7 @@ CREATE TABLE "vehicles" (
 	"notes" text DEFAULT '' NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "vouchers" (
+CREATE TABLE "mbr"."vouchers" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"code" text NOT NULL,
 	"amount" integer NOT NULL,
@@ -207,12 +209,12 @@ CREATE TABLE "vouchers" (
 	"used_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE INDEX "approvals_booking_idx" ON "approvals" USING btree ("booking_id");--> statement-breakpoint
-CREATE INDEX "bookings_status_idx" ON "bookings" USING btree ("status");--> statement-breakpoint
-CREATE INDEX "bookings_vehicle_idx" ON "bookings" USING btree ("vehicle_id");--> statement-breakpoint
-CREATE INDEX "bookings_requester_idx" ON "bookings" USING btree ("requester_id");--> statement-breakpoint
-CREATE INDEX "bookings_start_idx" ON "bookings" USING btree ("start_at");--> statement-breakpoint
-CREATE INDEX "handovers_booking_idx" ON "handovers" USING btree ("booking_id");--> statement-breakpoint
-CREATE INDEX "notifications_user_idx" ON "notifications" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "trip_costs_booking_idx" ON "trip_costs" USING btree ("booking_id");--> statement-breakpoint
-CREATE INDEX "users_division_idx" ON "users" USING btree ("division_id");
+CREATE INDEX "approvals_booking_idx" ON "mbr"."approvals" USING btree ("booking_id");--> statement-breakpoint
+CREATE INDEX "bookings_status_idx" ON "mbr"."bookings" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "bookings_vehicle_idx" ON "mbr"."bookings" USING btree ("vehicle_id");--> statement-breakpoint
+CREATE INDEX "bookings_requester_idx" ON "mbr"."bookings" USING btree ("requester_id");--> statement-breakpoint
+CREATE INDEX "bookings_start_idx" ON "mbr"."bookings" USING btree ("start_at");--> statement-breakpoint
+CREATE INDEX "handovers_booking_idx" ON "mbr"."handovers" USING btree ("booking_id");--> statement-breakpoint
+CREATE INDEX "notifications_user_idx" ON "mbr"."notifications" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "trip_costs_booking_idx" ON "mbr"."trip_costs" USING btree ("booking_id");--> statement-breakpoint
+CREATE INDEX "users_division_idx" ON "mbr"."users" USING btree ("division_id");

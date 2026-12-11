@@ -1,5 +1,5 @@
 import {
-  pgTable,
+  pgSchema,
   serial,
   text,
   integer,
@@ -11,9 +11,12 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
+/** Own schema so we never collide with tables other tools (e.g. Neon Auth) create in public */
+export const mbr = pgSchema("mbr");
+
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
-export const divisions = pgTable("divisions", {
+export const divisions = mbr.table("divisions", {
   id: serial("id").primaryKey(),
   code: text("code").notNull(),
   name: text("name").notNull(),
@@ -23,7 +26,7 @@ export const divisions = pgTable("divisions", {
 });
 
 // roles: pemohon, leader, leader_admin, admin_ga, manajemen, super_admin
-export const users = pgTable(
+export const users = mbr.table(
   "users",
   {
     id: serial("id").primaryKey(),
@@ -43,7 +46,7 @@ export const users = pgTable(
   (t) => [index("users_division_idx").on(t.divisionId)]
 );
 
-export const vehicles = pgTable("vehicles", {
+export const vehicles = mbr.table("vehicles", {
   id: serial("id").primaryKey(),
   category: text("category").notNull().default("kendaraan"),
   plate: text("plate").notNull(),
@@ -71,7 +74,7 @@ export const vehicles = pgTable("vehicles", {
   notes: text("notes").notNull().default(""),
 });
 
-export const drivers = pgTable("drivers", {
+export const drivers = mbr.table("drivers", {
   id: serial("id").primaryKey(),
   empNo: text("emp_no").notNull(),
   name: text("name").notNull(),
@@ -84,7 +87,7 @@ export const drivers = pgTable("drivers", {
   active: boolean("active").notNull().default(true),
 });
 
-export const driverLeaves = pgTable("driver_leaves", {
+export const driverLeaves = mbr.table("driver_leaves", {
   id: serial("id").primaryKey(),
   driverId: integer("driver_id").notNull(),
   startDate: date("start_date", { mode: "string" }).notNull(),
@@ -93,7 +96,7 @@ export const driverLeaves = pgTable("driver_leaves", {
 });
 
 // status: pending, revise, rejected, approved, assigned, in_use, returned, cancelled
-export const bookings = pgTable(
+export const bookings = mbr.table(
   "bookings",
   {
     id: serial("id").primaryKey(),
@@ -131,7 +134,7 @@ export const bookings = pgTable(
   ]
 );
 
-export const approvals = pgTable(
+export const approvals = mbr.table(
   "approvals",
   {
     id: serial("id").primaryKey(),
@@ -146,14 +149,14 @@ export const approvals = pgTable(
 );
 
 // level -> approver per division
-export const approvalMatrix = pgTable("approval_matrix", {
+export const approvalMatrix = mbr.table("approval_matrix", {
   id: serial("id").primaryKey(),
   divisionId: integer("division_id").notNull(),
   level: integer("level").notNull(),
   approverId: integer("approver_id").notNull(),
 });
 
-export const handovers = pgTable(
+export const handovers = mbr.table(
   "handovers",
   {
     id: serial("id").primaryKey(),
@@ -170,7 +173,7 @@ export const handovers = pgTable(
   (t) => [index("handovers_booking_idx").on(t.bookingId)]
 );
 
-export const tripCosts = pgTable(
+export const tripCosts = mbr.table(
   "trip_costs",
   {
     id: serial("id").primaryKey(),
@@ -191,7 +194,7 @@ export const tripCosts = pgTable(
   (t) => [index("trip_costs_booking_idx").on(t.bookingId)]
 );
 
-export const vouchers = pgTable("vouchers", {
+export const vouchers = mbr.table("vouchers", {
   id: serial("id").primaryKey(),
   code: text("code").notNull(),
   amount: integer("amount").notNull(),
@@ -201,7 +204,7 @@ export const vouchers = pgTable("vouchers", {
   usedAt: ts("used_at"),
 });
 
-export const incidents = pgTable("incidents", {
+export const incidents = mbr.table("incidents", {
   id: serial("id").primaryKey(),
   vehicleId: integer("vehicle_id").notNull(),
   bookingId: integer("booking_id"),
@@ -216,7 +219,7 @@ export const incidents = pgTable("incidents", {
   resolvedNote: text("resolved_note").notNull().default(""),
 });
 
-export const maintenance = pgTable("maintenance", {
+export const maintenance = mbr.table("maintenance", {
   id: serial("id").primaryKey(),
   vehicleId: integer("vehicle_id").notNull(),
   type: text("type").notNull(), // servis, perbaikan, pajak, kir, ban
@@ -229,7 +232,7 @@ export const maintenance = pgTable("maintenance", {
   status: text("status").notNull().default("scheduled"), // scheduled, in_progress, done
 });
 
-export const notifications = pgTable(
+export const notifications = mbr.table(
   "notifications",
   {
     id: serial("id").primaryKey(),
@@ -243,12 +246,12 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId)]
 );
 
-export const settings = pgTable("settings", {
+export const settings = mbr.table("settings", {
   id: integer("id").primaryKey(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
 });
 
-export const meta = pgTable("app_meta", {
+export const meta = mbr.table("app_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });

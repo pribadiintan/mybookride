@@ -112,9 +112,9 @@ export async function seed(db: DB, now = new Date()) {
 
   // wipe
   for (const t of ["notifications","approvals","handovers","trip_costs","vouchers","incidents","maintenance","bookings","approval_matrix","driver_leaves","drivers","vehicles","users","divisions","settings"]) {
-    await db.execute(sql.raw(`delete from ${t}`));
+    await db.execute(sql.raw(`delete from mbr.${t}`));
   }
-  await db.execute(sql.raw(`delete from app_meta where key = 'seeded'`));
+  await db.execute(sql.raw(`delete from mbr.app_meta where key = 'seeded'`));
 
   // divisions
   const divisions = DIVS.map(([code, name, cc, budget], i) => ({ id: i + 1, code, name, costCenter: cc, monthlyBudget: budget, active: true }));
@@ -555,7 +555,7 @@ export async function seed(db: DB, now = new Date()) {
 
   // sequences
   for (const t of ["divisions", "users", "drivers", "vehicles", "bookings", "vouchers"]) {
-    await db.execute(sql.raw(`select setval(pg_get_serial_sequence('${t}','id'), (select coalesce(max(id),1) from ${t}))`));
+    await db.execute(sql.raw(`select setval(pg_get_serial_sequence('mbr.${t}','id'), (select coalesce(max(id),1) from mbr.${t}))`));
   }
   await db.insert(s.settings).values({ id: 1, data: DEFAULT_SETTINGS });
   await db.insert(s.meta).values({ key: "seeded", value: now.toISOString() });

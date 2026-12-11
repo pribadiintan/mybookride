@@ -32,7 +32,7 @@ export function resetInstalledCache() {
 }
 export async function isInstalled(db: DB): Promise<boolean> {
   if (installedCache) return true;
-  const r = (await db.execute(sql`select to_regclass('public.app_meta') as t`)) as unknown;
+  const r = (await db.execute(sql`select to_regclass('mbr.app_meta') as t`)) as unknown;
   const rows = Array.isArray(r) ? r : (r as { rows: { t: string | null }[] }).rows;
   if (!rows?.[0]?.t) return false;
   const seeded = await db.select().from(schema.meta).where(sql`key = 'seeded'`);
@@ -44,6 +44,7 @@ export async function migrate(db: DB) {
   // idempotent: safe to run again after a partial or concurrent attempt
   for (const s0 of MIGRATION_STATEMENTS) {
     const st = s0
+      .replace(/^CREATE SCHEMA "/, 'CREATE SCHEMA IF NOT EXISTS "')
       .replace(/^CREATE TABLE "/, 'CREATE TABLE IF NOT EXISTS "')
       .replace(/^CREATE INDEX "/, 'CREATE INDEX IF NOT EXISTS "')
       .replace(/^CREATE UNIQUE INDEX "/, 'CREATE UNIQUE INDEX IF NOT EXISTS "');

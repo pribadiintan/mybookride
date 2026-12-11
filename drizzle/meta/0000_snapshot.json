@@ -1,12 +1,12 @@
 {
-  "id": "9fc77fde-d9ec-4ae6-a613-49bd81b32361",
+  "id": "5c4373f5-51e9-4db8-879d-4cdd6935540b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.approval_matrix": {
+    "mbr.approval_matrix": {
       "name": "approval_matrix",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -41,9 +41,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.approvals": {
+    "mbr.approvals": {
       "name": "approvals",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -114,9 +114,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.bookings": {
+    "mbr.bookings": {
       "name": "bookings",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -355,9 +355,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.divisions": {
+    "mbr.divisions": {
       "name": "divisions",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -406,9 +406,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.driver_leaves": {
+    "mbr.driver_leaves": {
       "name": "driver_leaves",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -450,9 +450,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.drivers": {
+    "mbr.drivers": {
       "name": "drivers",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -526,9 +526,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.handovers": {
+    "mbr.handovers": {
       "name": "handovers",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -618,9 +618,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.incidents": {
+    "mbr.incidents": {
       "name": "incidents",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -707,9 +707,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.maintenance": {
+    "mbr.maintenance": {
       "name": "maintenance",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -784,9 +784,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.app_meta": {
+    "mbr.app_meta": {
       "name": "app_meta",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "key": {
           "name": "key",
@@ -809,9 +809,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.notifications": {
+    "mbr.notifications": {
       "name": "notifications",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -884,9 +884,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.settings": {
+    "mbr.settings": {
       "name": "settings",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -909,9 +909,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.trip_costs": {
+    "mbr.trip_costs": {
       "name": "trip_costs",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -1031,9 +1031,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.users": {
+    "mbr.users": {
       "name": "users",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -1153,9 +1153,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.vehicles": {
+    "mbr.vehicles": {
       "name": "vehicles",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -1323,9 +1323,9 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.vouchers": {
+    "mbr.vouchers": {
       "name": "vouchers",
-      "schema": "",
+      "schema": "mbr",
       "columns": {
         "id": {
           "name": "id",
@@ -1380,7 +1380,9 @@
     }
   },
   "enums": {},
-  "schemas": {},
+  "schemas": {
+    "mbr": "mbr"
+  },
   "sequences": {},
   "roles": {},
   "policies": {},
