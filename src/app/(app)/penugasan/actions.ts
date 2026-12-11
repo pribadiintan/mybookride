@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { availabilityForSlot, notify } from "@/lib/domain";
+import { availabilityForSlot, notify, expireBackdated } from "@/lib/domain";
 import { fmtDateTime, jktDate } from "@/lib/format";
 
 export async function assignBooking(fd: FormData) {
@@ -20,7 +20,12 @@ export async function assignBooking(fd: FormData) {
   const note = String(fd.get("note") || "");
   const fail = (m: string) => redirect(`/penugasan/${id}?err=${encodeURIComponent(m)}`);
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
-  if (!b || b.status !== "approved") fail("Booking ini tidak lagi menunggu penugasan.");
+  if (!b || b.status !== "approved") fail("Booking ini tidak lagi menunggu approval Admin GA.");
+  if (b.requesterId === user.id) fail("Booking ini milik Anda sendiri. Approval harus dilakukan Admin GA lain.");
+  if (b.startAt < new Date()) {
+    await expireBackdated();
+    fail("Jadwal berangkat sudah lewat. Booking otomatis Rejected (expired).");
+  }
   if (!vehicleId) fail("Pilih kendaraan.");
   if (b.driveMode === "with_driver" && !driverId) fail("Pilih driver.");
   const a = await availabilityForSlot(b.startAt, b.endAt, settings, carpoolWith);

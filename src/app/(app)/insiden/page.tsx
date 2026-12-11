@@ -21,7 +21,7 @@ export default async function Incidents() {
   const rows = await (all ? q : q.where(eq(s.incidents.reportedById, user.id))).orderBy(desc(s.incidents.occurredAt)).limit(200);
   return (
     <>
-      <PageHeader title="Laporan insiden" subtitle={all ? "Semua laporan kerusakan, kecelakaan, dan kejadian lain." : "Laporan yang Anda kirim."} actions={<Link href="/insiden/baru" className={btn.primary}>+ Laporkan insiden</Link>} />
+      <PageHeader title="Laporan insiden" actions={<Link href="/insiden/baru" className={btn.primary}>+ Laporkan insiden</Link>} />
       <Table head={["Waktu", "Kendaraan", "Jenis", "Uraian", "Pelapor", "Biaya perbaikan", "Status"]} empty={!rows.length}>
         {rows.map(({ i, plate, reporter, code }) => (
           <tr key={i.id}>

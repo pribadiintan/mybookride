@@ -2,16 +2,16 @@ import "server-only";
 import { eq, and, gte, lt } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { getSettings } from "./settings";
-import { managementInsights, monthRange } from "./analytics";
-import { fmtDateTime, STATUS_LABEL } from "./format";
+import { managementInsights } from "./analytics";
+import { fmtDateTime, STATUS_LABEL, fromJkt, addDays } from "./format";
 
 export type Report = { title: string; head: string[]; rows: (string | number)[][] };
 
-export async function buildReport(type: string, ym: string): Promise<Report> {
+export async function buildReport(type: string, range: { from: string; to: string }): Promise<Report> {
   const settings = await getSettings();
   if (type === "booking") {
     const db = await getDb();
-    const { from, to } = monthRange(ym);
+    const from = fromJkt(range.from), to = fromJkt(addDays(range.to, 1));
     const rows = await db
       .select({ b: s.bookings, name: s.users.name, div: s.divisions.code, plate: s.vehicles.plate, driver: s.drivers.name })
       .from(s.bookings)
@@ -27,7 +27,7 @@ export async function buildReport(type: string, ym: string): Promise<Report> {
       rows: rows.map(({ b, name, div, plate, driver }) => [b.code, name, div, b.destination, fmtDateTime(b.startAt), fmtDateTime(b.endAt), b.passengers, plate || "", driver || "", STATUS_LABEL[b.status] || b.status]),
     };
   }
-  const m = await managementInsights(ym, settings);
+  const m = await managementInsights(range, settings);
   if (type === "divisi")
     return {
       title: "Biaya per divisi",

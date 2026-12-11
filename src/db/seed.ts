@@ -179,6 +179,13 @@ export async function seed(db: DB, now = new Date()) {
       active: r() > 0.03,
     });
   }
+  // inactive employees carry a mandatory reason
+  users.forEach((u) => {
+    if (u.active === false) {
+      u.inactiveReason = pick(["Resign", "Resign", "Pensiun", "Mutasi", "Lainnya: kontrak proyek selesai"]);
+      u.inactiveAt = new Date(now.getTime() - between(5, 200) * 24 * hourMs);
+    }
+  });
   for (let i = 0; i < users.length; i += 200) await db.insert(s.users).values(users.slice(i, i + 200));
 
   // approval matrix
@@ -201,6 +208,7 @@ export async function seed(db: DB, now = new Date()) {
       licenseType: i % 7 === 0 ? "B1" : "A",
       licenseExpiry: i === 4 ? addDays(today, -12) : i === 9 ? addDays(today, 20) : addDays(today, between(90, 1400)),
       shift: i % 3 === 0 ? "siang" : i % 5 === 0 ? "penuh" : "pagi",
+      workDays: i % 4 === 0 ? "1,2,3,4,5" : i % 6 === 0 ? "0,1,2,3,4,5" : "1,2,3,4,5,6",
       pool: i <= 22 ? POOLS[0] : POOLS[1],
       active: ![13, 26, 29].includes(i),
     });
@@ -219,6 +227,8 @@ export async function seed(db: DB, now = new Date()) {
     position: "Driver",
     driverId: d.id,
     active: d.active ?? true,
+    inactiveReason: d.active === false ? "Resign" : "",
+    inactiveAt: d.active === false ? new Date(now.getTime() - between(10, 90) * 24 * hourMs) : null,
   }));
   await db.insert(s.users).values(driverUsers);
   await db.insert(s.driverLeaves).values([
@@ -330,11 +340,13 @@ export async function seed(db: DB, now = new Date()) {
   };
   const pickDriver = (a: number, b: number, pref?: number) => {
     if (pref && free(busyD, pref, a, b)) return drivers[pref - 1];
+    const dowA = new Date(a + 7 * hourMs).getUTCDay();
+    const works = (d: Dr) => (d.workDays ?? "1,2,3,4,5,6").split(",").includes(String(dowA));
     for (let k = 0; k < 30; k++) {
       const d = pick(activeDrivers);
-      if (free(busyD, d.id, a, b)) return d;
+      if (works(d) && free(busyD, d.id, a, b)) return d;
     }
-    return activeDrivers.find((d) => free(busyD, d.id, a, b));
+    return activeDrivers.find((d) => works(d) && free(busyD, d.id, a, b)) ?? activeDrivers.find((d) => free(busyD, d.id, a, b));
   };
 
   const makeBooking = (opts: {
@@ -343,6 +355,9 @@ export async function seed(db: DB, now = new Date()) {
     rated?: boolean; assign?: boolean; driveMode?: string; pax?: number; purpose?: string; driverPref?: number; cancelNote?: string;
   }) => {
     const u = opts.requester || pick(requesters);
+    // a TL/Leader's own booking skips TL approval and goes straight to Admin GA
+    const selfTl = (u.roles ?? []).includes("leader");
+    if (selfTl && opts.status === "pending") opts = { ...opts, status: "approved" };
     const dest = opts.dest || pick(DESTS);
     const id = bookings.length + 1;
     const a = opts.start.getTime(), b = opts.end.getTime();
@@ -376,15 +391,15 @@ export async function seed(db: DB, now = new Date()) {
     const div = bk.divisionId;
     const lv = (l: number) => matrix.find((x) => x.divisionId === div && x.level === l)!.approverId;
     const appTime = (k: number) => new Date(Math.min(createdAt.getTime() + k * between(1, 10) * hourMs, (bk.assignedAt?.getTime() ?? now.getTime()) - (3 - k) * 30 * 60000));
-    if (["approved", "assigned", "in_use", "returned"].includes(opts.status) || opts.status === "cancelled") {
+    if (!selfTl && (["approved", "assigned", "in_use", "returned"].includes(opts.status) || opts.status === "cancelled")) {
       approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
     }
     if (["assigned", "in_use", "returned"].includes(opts.status)) {
       approvals.push({ bookingId: id, level: 2, approverId: bk.assignedById || adminGa[0], decision: "approved", note: "", decidedAt: bk.assignedAt || appTime(2) });
     }
     if (opts.status === "rejected") {
-      const l = r() < 0.6 ? 1 : 2;
-      if (l === 2) approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
+      const l = selfTl ? 2 : r() < 0.6 ? 1 : 2;
+      if (l === 2 && !selfTl) approvals.push({ bookingId: id, level: 1, approverId: lv(1), decision: "approved", note: "", decidedAt: appTime(1) });
       approvals.push({ bookingId: id, level: l, approverId: l === 1 ? lv(1) : adminGa[0], decision: "rejected", note: pick(["Bisa memakai rapat daring", "Kendaraan untuk keperluan ini tidak dianggarkan", "Gabungkan dengan perjalanan tim lain", "Jadwal bentrok dengan prioritas proyek"]), decidedAt: appTime(l) });
       bk.currentLevel = l;
     }
@@ -439,7 +454,10 @@ export async function seed(db: DB, now = new Date()) {
       const startH = between(6, 14);
       const start = timeOn(date, startH, pick([0, 0, 15, 30, 45]));
       const long = r() < 0.05;
-      const end = long ? timeOn(addDays(date, between(1, 3)), between(14, 19)) : new Date(start.getTime() + between(2, 9) * hourMs);
+      // history trips are finished: multi-day trips may not run past yesterday
+      const lastDay = addDays(today, -1);
+      const longEnd = addDays(date, between(1, 3));
+      const end = long ? timeOn(longEnd > lastDay ? lastDay : longEnd, between(16, 19)) : new Date(start.getTime() + between(2, 9) * hourMs);
       const roll = r();
       const status = roll < 0.05 ? "cancelled" : roll < 0.09 ? "rejected" : "returned";
       const costMode = dOff > -6 ? (r() < 0.45 ? "pending" : r() < 0.2 ? "none" : "approved") : r() < 0.03 ? "rejected" : "approved";

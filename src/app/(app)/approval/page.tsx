@@ -1,3 +1,4 @@
+import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
@@ -13,6 +14,7 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  await expireBackdated();
   const settings = await getSettings();
   const tab = sp.tab === "riwayat" ? "riwayat" : "antrean";
   const now = Date.now();
@@ -38,15 +40,15 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
   const stale = queue.filter((q) => (now - q.b.updatedAt.getTime()) / 86400000 >= settings.staleApprovalDays);
   return (
     <>
-      <PageHeader title="Approval Leader" subtitle="Setujui pengajuan tim Anda. Setelah itu booking diteruskan ke Admin GA untuk approval dan penugasan kendaraan." />
+      <PageHeader title="Approval TL" />
       <div className="mb-4 flex gap-1 border-b border-slate-200">
-        {[["antrean", `Menunggu keputusan (${queue.length})`], ["riwayat", "Riwayat keputusan saya"]].map(([k, l]) => (
+        {[["antrean", `Waiting for Approval (${queue.length})`], ["riwayat", "My history"]].map(([k, l]) => (
           <Link key={k} href={`/approval?tab=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
         ))}
       </div>
       {sp.err === "catatan" && <div className="mb-3"><Alert tone="red">Alasan wajib diisi saat menolak.</Alert></div>}
       {tab === "antrean" && stale.length > 0 && (
-        <div className="mb-3"><Alert>{stale.length} pengajuan sudah menunggu lebih dari {settings.staleApprovalDays} hari. Mohon diputuskan agar pemohon bisa merencanakan perjalanan.</Alert></div>
+        <div className="mb-3"><Alert>{stale.length} pengajuan sudah menunggu lebih dari {settings.staleApprovalDays} hari.</Alert></div>
       )}
       {tab === "antrean" ? (
         queue.length === 0 ? (
@@ -84,13 +86,12 @@ export default async function ApprovalPage({ searchParams }: { searchParams: Pro
           </div>
         )
       ) : (
-        <Table head={["Waktu", "Booking", "Pemohon", "Sebagai", "Keputusan", "Catatan"]} empty={!history.length}>
+        <Table head={["Waktu", "Booking", "Pemohon", "Keputusan", "Catatan"]} empty={!history.length}>
           {history.map(({ a, code, id, dest, name }) => (
             <tr key={a.id}>
               <td className={`${td} text-xs`}>{fmtDateTime(a.decidedAt)}</td>
               <td className={td}><Link href={`/booking/${id}`} className="text-brand-700 hover:underline">{code}</Link><div className="text-xs text-slate-500">{dest}</div></td>
               <td className={td}>{name}</td>
-              <td className={td}>{a.level === 1 ? "Leader" : "Admin GA"}</td>
               <td className={td}><Badge tone={a.decision === "approved" ? "emerald" : a.decision === "rejected" ? "red" : "orange"}>{a.decision === "approved" ? "Approved" : "Rejected"}</Badge></td>
               <td className={`${td} text-xs`}>{a.note || "-"}</td>
             </tr>

@@ -117,3 +117,15 @@ export const SHIFT_LABEL: Record<string, string> = {
 };
 export const SHIFT_HOURS: Record<string, [number, number]> = { pagi: [6, 15], siang: [11, 20], penuh: [6, 20] };
 export const FUEL_LABEL = (n: number) => `${Math.round((n / 8) * 100)}%`;
+
+/** Single primary role chosen on the Employee form, mapped to the roles array. */
+export const EMP_ROLES = [
+  { key: "pemohon", label: "User (Maker)", roles: ["pemohon"] },
+  { key: "leader", label: "TL / Leader (Checker)", roles: ["pemohon", "leader"] },
+  { key: "admin_ga", label: "Admin GA", roles: ["pemohon", "admin_ga"] },
+  { key: "driver", label: "Driver", roles: ["driver"] },
+] as const;
+export const primaryRole = (roles: string[]) =>
+  roles.includes("admin_ga") ? "admin_ga" : roles.includes("leader") ? "leader" : roles.includes("driver") && !roles.includes("pemohon") ? "driver" : "pemohon";
+export const empRoleLabel = (roles: string[]) => EMP_ROLES.find((r) => r.key === primaryRole(roles))!.label;
+export const INACTIVE_REASONS = ["Resign", "Pensiun", "Mutasi", "Cuti panjang", "Lainnya"];

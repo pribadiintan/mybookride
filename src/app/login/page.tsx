@@ -49,7 +49,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <path d="M1180 900V380h70v-60h60v60h130v520z" fill="url(#glass)" opacity="0.45" />
       </svg>
       <div className="relative w-full max-w-[560px] rounded-[28px] border border-white/70 bg-white/75 px-8 py-10 shadow-xl backdrop-blur-md sm:px-16">
-        <div className="text-right text-xs text-slate-500">v1.2 · data demo</div>
+        <div className="text-right text-xs text-slate-500">v1.3 · data demo</div>
         <div className="mt-2 flex justify-center"><Logo size="lg" /></div>
         <h2 className="mt-10 text-2xl text-slate-800">Selamat datang!</h2>
         {dbError ? (

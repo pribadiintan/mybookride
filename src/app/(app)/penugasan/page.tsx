@@ -1,3 +1,4 @@
+import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
 import { eq, inArray, and, isNotNull } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
@@ -12,6 +13,7 @@ export default async function AssignList({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   await requireRole("admin_ga");
   const db = await getDb();
+  await expireBackdated();
   const rows = await db
     .select({ b: s.bookings, name: s.users.name, div: s.divisions.code })
     .from(s.bookings)

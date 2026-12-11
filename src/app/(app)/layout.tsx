@@ -6,7 +6,7 @@ import { SideNav, type NavItem } from "@/components/nav";
 import { roleName } from "@/lib/format";
 import { Logo } from "@/components/logo";
 import { Bell, LogOut } from "lucide-react";
-import { dailyReminders } from "@/lib/domain";
+import { dailyReminders, expireBackdated } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
 import { logout } from "../login/actions";
 
@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const db = await getDb();
+  await expireBackdated().catch(() => {});
   await dailyReminders(user, await getSettings()).catch(() => {});
   const [[{ unread }], [{ toApprove }], [{ toAssign }], [{ toReview }]] = await Promise.all([
     db.select({ unread: sql<number>`count(*)::int` }).from(s.notifications).where(and(eq(s.notifications.userId, user.id), eq(s.notifications.read, false))),
@@ -37,27 +38,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/booking/baru", label: "Buat Booking", icon: "booking_new" },
         { href: "/booking", label: "Booking Saya", icon: "booking" },
       ];
-  if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval Leader", icon: "approval", badge: toApprove });
+  if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval TL", icon: "approval", badge: toApprove });
   if (isGa)
     items.push(
       { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign },
       { href: "/ketersediaan", label: "Ketersediaan", icon: "availability" },
       { href: "/serah-terima", label: "Serah Terima (QR)", icon: "handover" },
       { href: "/biaya", label: "Biaya Perjalanan", icon: "cost", badge: toReview },
-      { href: "/perawatan", label: "Perawatan & Dokumen", icon: "maintenance" },
-      { href: "/manajemen", label: "Dashboard", icon: "dashboard" }
+      { href: "/perawatan", label: "Perawatan & Dokumen", icon: "maintenance" }
     );
   items.push({ href: "/insiden", label: "Laporan Insiden", icon: "incident" });
   if (isGa)
     items.push({
       href: "#master", label: "Master", icon: "master",
       children: [
-        { href: "/master/kendaraan", label: "Kendaraan" },
-        { href: "/master/driver", label: "Driver" },
-        { href: "/master/voucher", label: "Voucher BBM" },
-        { href: "/master/karyawan", label: "Karyawan & Peran" },
         { href: "/master/divisi", label: "Divisi & Cost Center" },
-        { href: "/setelan", label: "Setelan Aplikasi" },
+        { href: "/master/karyawan", label: "Employee" },
+        { href: "/master/kendaraan", label: "Kendaraan" },
+        { href: "/master/voucher", label: "Voucher BBM" },
+        { href: "/master/jadwal-driver", label: "Jadwal Driver" },
+        { href: "/setelan", label: "Setup" },
       ],
     });
   const initials = user.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();

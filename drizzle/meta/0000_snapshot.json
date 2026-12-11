@@ -1,5 +1,5 @@
 {
-  "id": "cb2626d4-3dfc-4cf5-b8b4-6686c3fdd499",
+  "id": "ff81a411-2533-474c-80da-99ba93b7edd3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -516,6 +516,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'pagi'"
+        },
+        "work_days": {
+          "name": "work_days",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'1,2,3,4,5,6'"
         },
         "pool": {
           "name": "pool",
@@ -1131,6 +1138,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "inactive_reason": {
+          "name": "inactive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "inactive_at": {
+          "name": "inactive_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

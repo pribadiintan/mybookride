@@ -1,3 +1,4 @@
+import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
 import { and, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
@@ -15,6 +16,7 @@ export default async function MyBookings({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  await expireBackdated();
   const page = Math.max(1, Number(sp.page) || 1);
   const per = 25;
   const now = new Date();

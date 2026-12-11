@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireUser, hasRole } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { availabilityForSlot, approverFor, notify, adminGaIds, unratedBooking } from "@/lib/domain";
+import { availabilityForSlot, approverFor, notify, adminGaIds, unratedBooking, expireBackdated } from "@/lib/domain";
 import { fromJkt, jktDate, fmtDateTime, toLocalInput } from "@/lib/format";
 
 function parseLocal(v: FormDataEntryValue | null): Date | null {
@@ -75,7 +75,8 @@ export async function saveBooking(_: unknown, fd: FormData) {
   }
   if (errors.length) return { errors };
 
-  const lvl = await nextLevel(user.divisionId!, user.id, 1, 1);
+  // a TL/Leader's own booking goes straight to Admin GA
+  const lvl = user.roles.includes("leader") ? null : await nextLevel(user.divisionId!, user.id, 1, 1);
   const status = lvl ? "pending" : "approved";
   const values = {
     passengers, driveMode, travelType, destination, purpose, estimateKm,
@@ -127,6 +128,10 @@ export async function decide(fd: FormData) {
   const back = String(fd.get("back") || `/booking/${id}`);
   const [b] = await db.select().from(s.bookings).where(eq(s.bookings.id, id));
   if (!b || b.status !== "pending") redirect(back);
+  if (b.startAt < new Date()) {
+    await expireBackdated();
+    redirect(back);
+  }
   const ap = await approverFor(b.divisionId, b.currentLevel);
   if (ap !== user.id) redirect(back);
   if (decision !== "approved" && note.length < 3) redirect(`${back}${back.includes("?") ? "&" : "?"}err=catatan`);

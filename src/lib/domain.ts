@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, eq, inArray, lt, gt, lte, gte, sql, or } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { jktDate, addDays, SHIFT_HOURS, jktHour } from "./format";
@@ -112,6 +113,7 @@ export function driverStateNow(
   const lv = leaves.find((l) => l.driverId === d.id && l.startDate <= today && l.endDate >= today);
   if (lv) return { code: "leave", label: lv.reason === "Sakit" ? "Sakit" : "Cuti", until: lv.endDate };
   const duty = bookings.find((b) => b.driverId === d.id && (b.status === "in_use" || (b.startAt <= now && b.endAt > now)));
+  if (!duty && !worksOn(d, now)) return { code: "off_shift", label: "Libur" };
   if (duty) return { code: "on_duty", label: "Bertugas", booking: duty };
   const [a, b] = SHIFT_HOURS[d.shift] || [6, 20];
   const h = jktHour(now);
@@ -143,7 +145,7 @@ export async function availabilityForSlot(start: Date, end: Date, settings: AppS
   const sh = jktHour(start), eh = jktHour(end) + (end.getMinutes() > 0 ? 1 : 0);
   const sameDay = jktDate(start) === jktDate(end);
   const freeDrivers = drivers
-    .filter((d) => !busyD.has(d.id) && !onLeave.has(d.id))
+    .filter((d) => !busyD.has(d.id) && !onLeave.has(d.id) && worksOn(d, start))
     .map((d) => {
       const [a, b] = SHIFT_HOURS[d.shift] || [6, 20];
       return { ...d, inShift: sameDay ? sh >= a && eh <= b : d.shift === "penuh" };
@@ -246,3 +248,21 @@ export function canHandleHandover(
 ) {
   return user.roles.includes("admin_ga") || (!!user.driverId && user.driverId === b.driverId) || (b.requesterId === user.id && b.driveMode === "self_drive");
 }
+
+/** Bookings still waiting for approval after their departure time can no longer be approved: auto-reject as expired. */
+export const expireBackdated = cache(expireBackdatedRaw);
+async function expireBackdatedRaw() {
+  const db = await getDb();
+  const rows = await db
+    .update(s.bookings)
+    .set({ status: "rejected", cancelReason: "Expired: melewati tanggal & jam keberangkatan sebelum disetujui", updatedAt: new Date() })
+    .where(and(inArray(s.bookings.status, ["pending", "revise", "approved"]), lt(s.bookings.startAt, new Date())))
+    .returning({ id: s.bookings.id, code: s.bookings.code, requesterId: s.bookings.requesterId, destination: s.bookings.destination });
+  if (rows.length)
+    await db.insert(s.notifications).values(
+      rows.map((r) => ({ userId: r.requesterId, title: "Booking Rejected (expired)", body: `${r.code} · ${r.destination} · lewat jadwal sebelum disetujui`, link: `/booking/${r.id}` }))
+    );
+  return rows.length;
+}
+
+export const worksOn = (d: { workDays?: string | null }, date: Date) => (d.workDays ?? "1,2,3,4,5,6").split(",").includes(String(new Date(date.getTime() + 7 * 3600_000).getUTCDay()));

@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import type { AppSettings } from "./settings-defaults";
-import { fromJkt, jktDate, rupiah, num } from "./format";
+import { fromJkt, jktDate, rupiah, num, addDays } from "./format";
 import { sameDestination } from "./assign";
 
 export function monthRange(ym: string) {
@@ -43,9 +43,13 @@ export async function loadPeriod(fromD: Date, toD: Date) {
   return { bookings, costs, hands, approvals };
 }
 
-export async function managementInsights(ym: string, settings: AppSettings) {
+/** Insights for an inclusive date range (YYYY-MM-DD, Jakarta). */
+export async function managementInsights(range: { from: string; to: string }, settings: AppSettings) {
   const db = await getDb();
-  const { start, next, from, to } = monthRange(ym);
+  const start = range.from;
+  const next = addDays(range.to, 1);
+  const from = fromJkt(start), to = fromJkt(next);
+  const ym = range.to.slice(0, 7);
   const now = new Date();
   const effTo = to < now ? to : now;
   const days = Math.max(1, (effTo.getTime() - from.getTime()) / 86400000);
@@ -100,7 +104,8 @@ export async function managementInsights(ym: string, settings: AppSettings) {
   const maintCost = maint.filter((m) => m.type !== "pajak").reduce((a, m) => a + m.cost, 0);
   const taxCost = maint.filter((m) => m.type === "pajak" || m.type === "kir").reduce((a, m) => a + m.cost, 0);
   const incidentCost = incidents.reduce((a, i) => a + i.repairCost, 0);
-  const monthFrac = Math.min(1, days / ((to.getTime() - from.getTime()) / 86400000));
+  // fixed costs and budgets are monthly: prorate to the number of days in the range (up to today)
+  const monthFrac = days / 30.44;
   const fixed = Math.round(activeV.reduce((a, v) => a + v.monthlyFixedCost, 0) * monthFrac);
   const opex = variable + maintCost + incidentCost + fixed;
   const totalKm = [...kmBy.entries()].filter(([k]) => trips.some((t) => t.id === k)).reduce((a, [, v]) => a + v, 0);
@@ -189,7 +194,7 @@ export async function managementInsights(ym: string, settings: AppSettings) {
   }).length;
 
   // maintenance heavy, older vehicles (6 months)
-  const sixAgo = shiftMonth(ym, -5) + "-01";
+  const sixAgo = addDays(range.to, -182);
   const maint6 = await db.select({ vehicleId: s.maintenance.vehicleId, cost: s.maintenance.cost, type: s.maintenance.type }).from(s.maintenance).where(and(gte(s.maintenance.startDate, sixAgo), lt(s.maintenance.startDate, next)));
   const mBy = new Map<number, number>();
   maint6.filter((m) => m.type !== "pajak" && m.type !== "kir").forEach((m) => mBy.set(m.vehicleId, (mBy.get(m.vehicleId) || 0) + m.cost));
@@ -228,7 +233,7 @@ export async function managementInsights(ym: string, settings: AppSettings) {
   if (reducible > 0)
     insights.push({ tone: "amber", text: `${low.length} kendaraan terpakai di bawah ${settings.lowUtilizationPct}% jam operasional. Puncak pemakaian bersamaan hanya ${peak} unit, jadi armada bisa dikurangi ${reducible} unit (dialihkan, dijual, atau sewa tidak diperpanjang) dengan potensi hemat sekitar ${rupiah(reduceSaving)} per bulan. Lakukan bertahap, mulai dari unit tertua dengan biaya tetap tertinggi.` });
   if (fuelWaste > 0)
-    insights.push({ tone: "red", text: `${fuelEff.length} kendaraan mengonsumsi BBM jauh di atas standar (≥ 20% lebih boros). Kelebihan biaya BBM sekitar ${rupiah(fuelWaste)} bulan ini. Periksa kondisi mesin, pola berkendara, atau kemungkinan selisih pengisian.` });
+    insights.push({ tone: "red", text: `${fuelEff.length} kendaraan mengonsumsi BBM jauh di atas standar (≥ 20% lebih boros). Kelebihan biaya BBM sekitar ${rupiah(fuelWaste)} pada periode ini. Periksa kondisi mesin, pola berkendara, atau kemungkinan selisih pengisian.` });
   if (carpoolPairs > 0)
     insights.push({ tone: "sky", text: `Ada ${carpoolPairs} pasang perjalanan ke tujuan yang sama dengan jam berangkat berdekatan (≤ 1 jam). Jika digabung, potensi hemat sekitar ${rupiah(carpoolSaving)}.` });
   const overBudget = divRows.filter((d) => d.budget > 0 && d.pct > 100);
@@ -239,7 +244,7 @@ export async function managementInsights(ym: string, settings: AppSettings) {
   if (overloaded.length && underloaded.length)
     insights.push({ tone: "sky", text: `Beban driver tidak merata: ${overloaded.length} driver di atas 140% rata-rata (${num(avgDh)} jam), ${underloaded.length} driver di bawah 50%. Ratakan penugasan untuk mengurangi lembur.` });
   if (stale > 0) insights.push({ tone: "amber", text: `${stale} pengajuan menunggu approval lebih dari ${settings.staleApprovalDays} hari. Rata-rata waktu approval sampai disetujui: ${num(avgApprovalH, 1)} jam.` });
-  if (Number(vx?.amt) > 0) insights.push({ tone: "amber", text: `${vx.n} voucher BBM senilai ${rupiah(Number(vx.amt))} kedaluwarsa tanpa terpakai bulan ini. Sesuaikan jumlah pengadaan voucher.` });
+  if (Number(vx?.amt) > 0) insights.push({ tone: "amber", text: `${vx.n} voucher BBM senilai ${rupiah(Number(vx.amt))} kedaluwarsa tanpa terpakai pada periode ini. Sesuaikan jumlah pengadaan voucher.` });
   if (!insights.length) insights.push({ tone: "emerald", text: "Tidak ada temuan menonjol untuk periode ini." });
 
   return {

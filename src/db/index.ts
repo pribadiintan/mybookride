@@ -61,6 +61,9 @@ export async function migrate(db: DB) {
     `ALTER TABLE "mbr"."users" ADD COLUMN IF NOT EXISTS "driver_id" integer`,
     `ALTER TABLE "mbr"."bookings" ADD COLUMN IF NOT EXISTS "cancel_requested_at" timestamp with time zone`,
     `ALTER TABLE "mbr"."bookings" ADD COLUMN IF NOT EXISTS "cancel_request_note" text DEFAULT '' NOT NULL`,
+    `ALTER TABLE "mbr"."users" ADD COLUMN IF NOT EXISTS "inactive_reason" text DEFAULT '' NOT NULL`,
+    `ALTER TABLE "mbr"."users" ADD COLUMN IF NOT EXISTS "inactive_at" timestamp with time zone`,
+    `ALTER TABLE "mbr"."drivers" ADD COLUMN IF NOT EXISTS "work_days" text DEFAULT '1,2,3,4,5,6' NOT NULL`,
   ])
     await db.execute(sql.raw(st));
 }

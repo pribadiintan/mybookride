@@ -1,31 +1,20 @@
-import { asc } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
-import { getDb, schema as s } from "@/db";
 import { getSettings } from "@/lib/settings";
-import { PageHeader, Card, Field, input, btn, Alert, Table, td } from "@/components/ui";
-import { ROLE_LABEL } from "@/lib/format";
-import { updateSettings, updateMatrix, resetDemo } from "./actions";
+import { PageHeader, Card, Field, input, btn, Alert } from "@/components/ui";
+import { updateSettings } from "./actions";
 
-export const metadata = { title: "Setelan" };
+export const metadata = { title: "Setup" };
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
   const sp = await searchParams;
   await requireRole("admin_ga");
   const st = await getSettings();
-  const db = await getDb();
-  const divs = await db.select().from(s.divisions).orderBy(asc(s.divisions.code));
-  const matrix = await db.select().from(s.approvalMatrix);
-  const users = (await db.select({ id: s.users.id, name: s.users.name, roles: s.users.roles, active: s.users.active }).from(s.users).orderBy(asc(s.users.name))).filter(
-    (u) => u.active && u.roles.some((r) => ["leader", "admin_ga"].includes(r))
-  );
-  const levels = [1];
   return (
     <>
-      <PageHeader title="Setelan aplikasi" subtitle="Atur aturan booking, approval, dan pengingat. Perubahan langsung berlaku untuk pengajuan baru." />
-      {sp.ok && <div className="mb-3"><Alert tone="emerald">Setelan tersimpan.</Alert></div>}
-      {sp.err && <div className="mb-3"><Alert tone="red">Ketik RESET untuk mengonfirmasi.</Alert></div>}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Aturan booking & approval">
+      <PageHeader title="Setup" />
+      {sp.ok && <div className="mb-3"><Alert tone="emerald">Tersimpan.</Alert></div>}
+      <div className="max-w-3xl">
+        <Card title="Rules">
           <form action={updateSettings} className="grid gap-3 sm:grid-cols-2">
             <Field label="Nama perusahaan (di SPK)" className="sm:col-span-2"><input name="companyName" defaultValue={st.companyName} className={input} /></Field>
             <Field label="Tandai approval terlambat setelah (hari)"><input name="staleApprovalDays" type="number" defaultValue={st.staleApprovalDays} className={input} /></Field>
@@ -42,42 +31,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <label className="flex items-center gap-2"><input type="checkbox" name="requireRating" defaultChecked={st.requireRating} /> Wajib memberi penilaian sebelum booking berikutnya</label>
               <label className="flex items-center gap-2"><input type="checkbox" name="blockExpiredDocs" defaultChecked={st.blockExpiredDocs} /> Kendaraan dengan pajak/KIR kedaluwarsa tidak bisa ditugaskan</label>
             </div>
-            <div className="sm:col-span-2"><button className={btn.primary}>Simpan setelan</button></div>
+            <div className="sm:col-span-2"><button className={btn.primary}>Simpan</button></div>
           </form>
         </Card>
-        <div className="space-y-4">
-          <Card title="Leader (approver) per divisi">
-            <form action={updateMatrix}>
-              <Table head={["Divisi", "Leader (approver)"]}>
-                {divs.map((d) => (
-                  <tr key={d.id}>
-                    <td className={`${td} text-xs font-medium`}>{d.code}</td>
-                    {levels.map((l) => {
-                      const cur = matrix.find((m) => m.divisionId === d.id && m.level === l)?.approverId;
-                      return (
-                        <td key={l} className={td}>
-                          <select name={`m_${d.id}_${l}`} defaultValue={cur ?? ""} className={`${input} py-1! text-xs!`}>
-                            <option value="">-</option>
-                            {users.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.roles.filter((r) => r !== "pemohon").map((r) => ROLE_LABEL[r]).join(", ")})</option>)}
-                          </select>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </Table>
-              <p className="mt-2 text-xs text-slate-500">Alur: User → Leader divisi → Admin GA. Jika pemohon adalah Leader divisinya sendiri, pengajuan langsung diteruskan ke Admin GA.</p>
-              <button className={`${btn.primary} mt-3`}>Simpan approver</button>
-            </form>
-          </Card>
-          <Card title="Reset data demo" className="border-red-200">
-            <form action={resetDemo} className="space-y-2">
-              <p className="text-sm text-slate-600">Menghapus semua data dan membuat ulang data dummy (500 pengguna, 200 kendaraan, 30 driver, ±4.600 booking) relatif terhadap tanggal hari ini.</p>
-              <input name="confirm" placeholder="Ketik RESET" className={input} />
-              <button className={btn.danger}>Reset data demo</button>
-            </form>
-          </Card>
-        </div>
       </div>
     </>
   );

@@ -42,6 +42,8 @@ export const users = mbr.table(
     selfDriveAllowed: boolean("self_drive_allowed").notNull().default(false),
     driverId: integer("driver_id"),
     active: boolean("active").notNull().default(true),
+    inactiveReason: text("inactive_reason").notNull().default(""),
+    inactiveAt: ts("inactive_at"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("users_division_idx").on(t.divisionId)]
@@ -84,6 +86,7 @@ export const drivers = mbr.table("drivers", {
   licenseType: text("license_type").notNull().default("A"),
   licenseExpiry: date("license_expiry", { mode: "string" }),
   shift: text("shift").notNull().default("pagi"), // pagi 06-15, siang 11-20, penuh 06-20
+  workDays: text("work_days").notNull().default("1,2,3,4,5,6"), // 0=Minggu … 6=Sabtu
   pool: text("pool").notNull(),
   active: boolean("active").notNull().default(true),
 });

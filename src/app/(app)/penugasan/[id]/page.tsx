@@ -24,6 +24,8 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
     .where(eq(s.bookings.id, Number(id)));
   if (!row) notFound();
   const { b } = row;
+  const me = await requireRole("admin_ga");
+  const ownBooking = b.requesterId === me.id;
   if (b.status !== "approved")
     return (
       <>
@@ -87,6 +89,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
     <>
       <PageHeader title={`Approval Admin GA · ${b.code}`} subtitle={<Link href={`/booking/${b.id}`} className="text-brand-700 hover:underline">Lihat detail booking & riwayat approval</Link>} />
       {sp.err && <div className="mb-4"><Alert tone="red">{sp.err}</Alert></div>}
+      {ownBooking && <div className="mb-4"><Alert tone="amber">Ini booking Anda sendiri. Approval Admin GA harus dilakukan oleh Admin GA lain.</Alert></div>}
       <Card className="mb-4">
         <div className="grid gap-3 text-sm sm:grid-cols-4">
           <div><div className="text-xs text-slate-500">Pemohon</div>{row.name}<div className="text-xs text-slate-500">{row.div}</div></div>
@@ -182,7 +185,7 @@ export default async function AssignPage({ params, searchParams }: { params: Pro
           </Card>
           <Card title="Catatan untuk pemohon & driver">
             <textarea name="note" rows={2} className={input} placeholder="Opsional, mis. titik jemput" />
-            <button className={`${btn.primary} mt-3 w-full`} disabled={scoredV.length === 0}>Setujui, tugaskan & terbitkan SPK</button>
+            <button className={`${btn.primary} mt-3 w-full`} disabled={scoredV.length === 0 || ownBooking}>Setujui, tugaskan & terbitkan SPK</button>
           </Card>
           <Card title="Tidak disetujui?">
             <div className="space-y-2">

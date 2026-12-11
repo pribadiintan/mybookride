@@ -74,6 +74,7 @@ CREATE TABLE "mbr"."drivers" (
 	"license_type" text DEFAULT 'A' NOT NULL,
 	"license_expiry" date,
 	"shift" text DEFAULT 'pagi' NOT NULL,
+	"work_days" text DEFAULT '1,2,3,4,5,6' NOT NULL,
 	"pool" text NOT NULL,
 	"active" boolean DEFAULT true NOT NULL
 );
@@ -170,6 +171,8 @@ CREATE TABLE "mbr"."users" (
 	"self_drive_allowed" boolean DEFAULT false NOT NULL,
 	"driver_id" integer,
 	"active" boolean DEFAULT true NOT NULL,
+	"inactive_reason" text DEFAULT '' NOT NULL,
+	"inactive_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_email_unique" UNIQUE("email")
 );

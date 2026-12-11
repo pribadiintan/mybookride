@@ -1,10 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { getDb, schema as s, resetInstalledCache } from "@/db";
 import { requireRole } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/settings";
-import { seed } from "@/db/seed";
 
 export async function updateSettings(fd: FormData) {
   await requireRole("admin_ga");
@@ -29,27 +27,4 @@ export async function updateSettings(fd: FormData) {
   });
   revalidatePath("/", "layout");
   redirect("/setelan?ok=1");
-}
-
-export async function updateMatrix(fd: FormData) {
-  await requireRole("admin_ga");
-  const db = await getDb();
-  const rows: (typeof s.approvalMatrix.$inferInsert)[] = [];
-  for (const [k, v] of fd.entries()) {
-    const m = /^m_(\d+)_(\d)$/.exec(k);
-    if (m && v) rows.push({ divisionId: Number(m[1]), level: Number(m[2]), approverId: Number(v) });
-  }
-  await db.delete(s.approvalMatrix);
-  if (rows.length) await db.insert(s.approvalMatrix).values(rows);
-  revalidatePath("/", "layout");
-  redirect("/setelan?ok=matrix");
-}
-
-export async function resetDemo(fd: FormData) {
-  await requireRole("admin_ga");
-  if (String(fd.get("confirm")) !== "RESET") redirect("/setelan?err=reset");
-  const db = await getDb();
-  resetInstalledCache();
-  await seed(db);
-  redirect("/login?siap=1");
 }

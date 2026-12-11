@@ -1,3 +1,4 @@
+import { expireBackdated } from "@/lib/domain";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, desc, sql } from "drizzle-orm";
@@ -6,16 +7,18 @@ import { getDb, schema as s } from "@/db";
 import { fleetSnapshot, docFlags, unratedBooking, bookingDisplayStatus } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
 import { Card, PageHeader, Stat, StatusBadge, btn, Alert, Badge } from "@/components/ui";
-import { fmtDateTime, fmtTime } from "@/lib/format";
+import { fmtDateTime, fmtTime, jktDate } from "@/lib/format";
+import { GaDashboard } from "@/components/ga-dashboard";
 import { ShieldCheck, QrCode, AlarmClock, CheckSquare, Send, CarFront, Clock, CalendarPlus, ClipboardList, Star, ArrowRight } from "lucide-react";
 
 export const metadata = { title: "Beranda" };
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ akses?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ akses?: string; dari?: string; sampai?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
   if (user.roles.includes("driver") && !user.roles.some((r) => ["pemohon", "leader", "admin_ga"].includes(r))) redirect("/tugas");
   const db = await getDb();
+  await expireBackdated();
   const settings = await getSettings();
   const now = new Date();
   const snap = await fleetSnapshot(now);
@@ -70,8 +73,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         { label: "Terlambat kembali", value: overdue.length, desc: "Melewati jadwal kembali", cta: "Lihat kendaraan", href: "/ketersediaan?status=overdue", tone: "red", icon: <AlarmClock className="h-6 w-6" /> },
       ]
     : [
-        ...(isLeader ? [{ label: "Approval TL", value: toApprove, desc: "Pengajuan tim menunggu Anda", cta: "Review pengajuan", href: "/approval", tone: "amber" as const, icon: <CheckSquare className="h-6 w-6" /> }] : []),
-        { label: "Waiting for Approval TL", value: myWaitTl, desc: "Menunggu persetujuan Leader", cta: "Lihat booking", href: "/booking?status=wait_tl", tone: "slate", icon: <Send className="h-6 w-6" /> },
+        ...(isLeader ? [{ label: "Waiting for Approval", value: toApprove, desc: "Pengajuan tim menunggu keputusan Anda", cta: "Review pengajuan", href: "/approval", tone: "amber" as const, icon: <CheckSquare className="h-6 w-6" /> }] : []),
+        ...(!isLeader ? [{ label: "Waiting for Approval TL", value: myWaitTl, desc: "Menunggu persetujuan TL", cta: "Lihat booking", href: "/booking?status=wait_tl", tone: "slate" as const, icon: <Send className="h-6 w-6" /> }] : []),
         { label: "Waiting for Approval GA", value: myWaitGa, desc: "Menunggu persetujuan Admin GA", cta: "Lihat booking", href: "/booking?status=wait_ga", tone: "navy", icon: <Clock className="h-6 w-6" /> },
         { label: "Approved", value: myApproved, desc: "Kendaraan & driver sudah ditugaskan", cta: "Lihat booking", href: "/booking?status=approved_u", tone: "brand", icon: <CarFront className="h-6 w-6" /> },
       ];
@@ -226,6 +229,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
           </Card>
         )}
       </div>
+      {isGa && <GaDashboard {...dashRange(sp)} />}
     </>
   );
+}
+
+function dashRange(sp: { dari?: string; sampai?: string }) {
+  const today = jktDate();
+  const ok = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today;
+  let from = ok(sp.dari) ? sp.dari! : today.slice(0, 8) + "01";
+  let to = ok(sp.sampai) ? sp.sampai! : today;
+  if (from > to) [from, to] = [to, from];
+  return { from, to };
 }

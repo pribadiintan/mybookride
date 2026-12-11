@@ -85,6 +85,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   );
   if (isOps) costs.forEach((c) => events.push({ at: c.submittedAt, title: "Laporan biaya dikirim", body: rupiah(c.fuel + c.toll + c.parking + c.other), tone: "slate" }));
   if (b.cancelRequestedAt) events.push({ at: b.cancelRequestedAt, title: "Pemohon meminta pembatalan", body: b.cancelRequestNote, tone: "orange" });
+  if (b.status === "rejected" && b.cancelReason.startsWith("Expired")) events.push({ at: b.updatedAt, title: "Rejected otomatis (expired)", body: "Jadwal berangkat terlewati sebelum disetujui", tone: "red" });
   if (b.status === "cancelled") events.push({ at: b.updatedAt, title: "Dibatalkan oleh Admin GA", body: b.cancelReason, tone: "red" });
   events.sort((x, y) => +x.at - +y.at);
   const dot: Record<string, string> = { slate: "bg-slate-400", emerald: "bg-emerald-500", red: "bg-red-500", orange: "bg-orange-500", indigo: "bg-indigo-500" };
@@ -108,7 +109,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
       {isGa && b.cancelRequestedAt && canCancel && <div className="mb-4"><Alert tone="red">Pemohon meminta booking ini dibatalkan{b.cancelRequestNote ? `: “${b.cancelRequestNote}”` : ""}. Batalkan lewat kotak di kanan.</Alert></div>}
       {isOwner && b.cancelRequestedAt && !["cancelled", "rejected", "returned"].includes(b.status) && <div className="mb-4"><Alert tone="sky">Permintaan pembatalan sudah dikirim ke Admin GA.</Alert></div>}
       {["rejected", "cancelled"].includes(b.status) && !isOps && (
-        <div className="mb-4"><Alert tone="red">{b.status === "cancelled" ? `Dibatalkan Admin GA: ${b.cancelReason}` : `Ditolak: ${approvals.filter((x) => x.a.decision === "rejected").pop()?.a.note || "-"}`}</Alert></div>
+        <div className="mb-4"><Alert tone="red">{b.status === "cancelled" ? `Dibatalkan Admin GA: ${b.cancelReason}` : `Ditolak: ${approvals.filter((x) => x.a.decision === "rejected").pop()?.a.note || b.cancelReason || "-"}`}</Alert></div>
       )}
       {isOwner && b.status === "assigned" && b.driveMode === "self_drive" && <div className="mb-4"><Alert tone="sky">Anda menyetir sendiri. Saat mengambil dan mengembalikan kendaraan, scan QR di kendaraan (atau tekan tombol Check-out/Check-in di atas).</Alert></div>}
       {sp.ok === "rating" && <div className="mb-4"><Alert tone="emerald">Terima kasih atas penilaiannya.</Alert></div>}
