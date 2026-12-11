@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
 
-const back = (d: number, w: string, q: string) => redirect(`/master/jadwal-driver?d=${d}${w ? `&minggu=${w}` : ""}&${q}`);
+const back = (d: number, w: string, q: string) => redirect(`/jadwal-driver?d=${d}${w ? `&minggu=${w}` : ""}&${q}`);
 
 export async function saveSchedule(fd: FormData) {
   await requireRole("admin_ga");

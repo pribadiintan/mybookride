@@ -1,8 +1,9 @@
+import { GaTabs } from "@/components/ga-tabs";
 import Link from "next/link";
 import { and, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { requireRole } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { PageHeader, Table, td, Badge, btn, input, Card, Field, Alert, Pager, Stat } from "@/components/ui";
+import { Table, td, Badge, btn, input, Card, Field, Alert, Pager, Stat } from "@/components/ui";
 import { fmtDate, rupiah, jktDate, addDays, fmtDateTime } from "@/lib/format";
 import { generateVouchers } from "./actions";
 
@@ -30,7 +31,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
   ]);
   return (
     <>
-      <PageHeader title="Voucher BBM" subtitle="Voucher otomatis ditandai terpakai saat Admin GA menugaskannya ke booking." />
+      <GaTabs active="voucher" />
       {sp.ok && <div className="mb-3"><Alert tone="emerald">{sp.ok} voucher dibuat.</Alert></div>}
       {sp.err && <div className="mb-3"><Alert tone="red">Periksa tanggal berlaku.</Alert></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
@@ -41,7 +42,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
         <div className="lg:col-span-2">
           <div className="mb-3 flex gap-1 border-b border-slate-200">
             {[["tersedia", "Tersedia"], ["terpakai", "Terpakai"], ["kedaluwarsa", "Kedaluwarsa"]].map(([k, l]) => (
-              <Link key={k} href={`/master/voucher?status=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
+              <Link key={k} href={`/voucher?status=${k}`} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${st === k ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500"}`}>{l}</Link>
             ))}
           </div>
           <Table head={["Kode", "Nominal", "Berlaku", "Status"]} empty={!rows.length}>
@@ -54,7 +55,7 @@ export default async function Vouchers({ searchParams }: { searchParams: Promise
               </tr>
             ))}
           </Table>
-          <Pager page={page} pages={Math.ceil(c / per)} base={`/master/voucher?status=${st}`} />
+          <Pager page={page} pages={Math.ceil(c / per)} base={`/voucher?status=${st}`} />
         </div>
         <Card title="Tambah voucher">
           <form action={generateVouchers} className="space-y-3">

@@ -38,7 +38,7 @@ export default async function DriverSchedule({ searchParams }: { searchParams: P
         .where(and(inArray(s.bookings.status, ["assigned", "in_use", "returned"]), lt(s.bookings.startAt, fromJkt(addDays(monday, 7))), gte(s.bookings.endAt, fromJkt(monday))))
     : [];
   const filters = Object.fromEntries(Object.entries({ q: sp.q, shift: sp.shift, tanggal, st: sp.st }).filter(([, v]) => v)) as Record<string, string>;
-  const q = (o: Record<string, string>) => `/master/jadwal-driver?${new URLSearchParams(Object.entries({ ...filters, ...(sp.d ? { d: sp.d } : {}), minggu: monday, ...o }).filter(([, v]) => v))}`;
+  const q = (o: Record<string, string>) => `/jadwal-driver?${new URLSearchParams(Object.entries({ ...filters, ...(sp.d ? { d: sp.d } : {}), minggu: monday, ...o }).filter(([, v]) => v))}`;
   const dayState = (d: typeof s.drivers.$inferSelect, day: string) => {
     const lv = leaves.find((l) => l.driverId === d.id && l.startDate <= day && l.endDate >= day);
     if (lv) return { code: "cuti", lv, n: 0 };
@@ -87,7 +87,7 @@ export default async function DriverSchedule({ searchParams }: { searchParams: P
           <select name="st" defaultValue={sp.st || ""} className={input}><option value="">Semua</option><option value="kerja">Masuk kerja</option><option value="tugas">Ada trip</option><option value="libur">Libur</option><option value="cuti">Cuti / izin</option></select>
         </Field>
         <button className={btn.primary}>Terapkan</button>
-        <Link href="/master/jadwal-driver" className={btn.secondary}>Reset</Link>
+        <Link href="/jadwal-driver" className={btn.secondary}>Reset</Link>
       </form>
       {sp.ok && <div className="mb-3"><Alert tone="emerald">{OK[sp.ok] ?? "Tersimpan."}</Alert></div>}
       {sp.err && <div className="mb-3"><Alert tone="red">{ERR[sp.err] ?? "Gagal menyimpan."}</Alert></div>}

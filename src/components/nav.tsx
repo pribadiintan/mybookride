@@ -4,12 +4,12 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Home, CalendarPlus, ClipboardList, CarFront, CheckSquare, ShieldCheck, QrCode, Wallet, Wrench, LayoutDashboard,
-  Database, ChevronDown, AlertTriangle, Bell, User, Mail, Building2, BadgeCheck, type LucideIcon,
+  Database, CalendarDays, ChevronDown, AlertTriangle, Bell, User, Mail, Building2, BadgeCheck, type LucideIcon,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
   home: Home, booking_new: CalendarPlus, booking: ClipboardList, availability: CarFront, approval: CheckSquare, ga: ShieldCheck,
-  handover: QrCode, cost: Wallet, maintenance: Wrench, dashboard: LayoutDashboard, master: Database, incident: AlertTriangle, bell: Bell,
+  handover: QrCode, cost: Wallet, maintenance: Wrench, dashboard: LayoutDashboard, master: Database, schedule: CalendarDays, incident: AlertTriangle, bell: Bell,
 };
 
 export type NavItem = { href: string; label: string; icon: string; badge?: number; also?: string[]; children?: { href: string; label: string }[] };

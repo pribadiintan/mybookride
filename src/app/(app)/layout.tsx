@@ -41,7 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (isLeader || toApprove > 0) items.push({ href: "/approval", label: "Approval TL", icon: "approval", badge: toApprove });
   if (isGa)
     items.push(
-      { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign + toReview, also: ["/serah-terima", "/biaya"] },
+      { href: "/penugasan", label: "Approval Admin GA", icon: "ga", badge: toAssign + toReview, also: ["/serah-terima", "/biaya", "/voucher"] },
+      { href: "/jadwal-driver", label: "Jadwal Driver", icon: "schedule" },
       { href: "/ketersediaan", label: "Ketersediaan", icon: "availability" },
       { href: "/perawatan", label: "Perawatan & Dokumen", icon: "maintenance" }
     );
@@ -53,8 +54,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/master/divisi", label: "Divisi & Cost Center" },
         { href: "/master/karyawan", label: "Employee" },
         { href: "/master/kendaraan", label: "Kendaraan" },
-        { href: "/master/voucher", label: "Voucher BBM" },
-        { href: "/master/jadwal-driver", label: "Jadwal Driver" },
         { href: "/setelan", label: "Setup" },
       ],
     });

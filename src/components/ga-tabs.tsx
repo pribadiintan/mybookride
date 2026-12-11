@@ -3,7 +3,7 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 
 /** Tabs for the merged "Approval Admin GA" menu: trips, vehicle handover, trip costs. */
-export async function GaTabs({ active }: { active: "perjalanan" | "serah" | "biaya" }) {
+export async function GaTabs({ active }: { active: "perjalanan" | "serah" | "biaya" | "voucher" }) {
   const db = await getDb();
   const horizon = new Date(Date.now() + 24 * 3600_000);
   const [[a], [h], [c]] = await Promise.all([
@@ -15,6 +15,7 @@ export async function GaTabs({ active }: { active: "perjalanan" | "serah" | "bia
     { k: "perjalanan", href: "/penugasan", label: "Approval Perjalanan", n: a.n },
     { k: "serah", href: "/serah-terima", label: "Serah Terima Kendaraan", n: h.n },
     { k: "biaya", href: "/biaya", label: "Biaya Perjalanan", n: c.n },
+    { k: "voucher", href: "/voucher", label: "Voucher BBM", n: 0 },
   ];
   return (
     <>

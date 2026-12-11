@@ -56,7 +56,7 @@ export default async function UserEdit({ params, searchParams }: { params: Promi
       <Field label="Jenis SIM"><select name="licenseType" defaultValue={drv?.licenseType ?? "A"} className={input}>{["A", "B1", "B1 Umum", "B2"].map((x) => <option key={x}>{x}</option>)}</select></Field>
       <Field label="SIM berlaku s.d."><input type="date" name="licenseExpiry" defaultValue={drv?.licenseExpiry ?? ""} className={input} /></Field>
       <Field label="Pool"><input name="pool" defaultValue={drv?.pool ?? "Pool Jakarta"} className={input} /></Field>
-      <p className="text-xs text-slate-500 sm:col-span-3">Shift, hari kerja, dan cuti driver diatur di <Link href="/master/jadwal-driver" className="font-bold text-brand-700 hover:underline">Master → Jadwal Driver</Link>.</p>
+      <p className="text-xs text-slate-500 sm:col-span-3">Shift, hari kerja, dan cuti driver diatur di <Link href="/jadwal-driver" className="font-bold text-brand-700 hover:underline">menu Jadwal Driver</Link>.</p>
     </div>
   );
 
