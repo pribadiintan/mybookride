@@ -88,7 +88,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
 
   return (
     <>
-      <section className="relative mb-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-brand-50 to-[#dff1ee] px-6 py-7 shadow-[0_1px_3px_rgba(16,24,40,0.06)] sm:px-10">
+      <section className="relative mb-6 overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white via-brand-50 to-[#dcebf8] px-6 py-7 shadow-[0_1px_3px_rgba(16,24,40,0.06)] sm:px-10">
         <svg className="pointer-events-none absolute bottom-0 right-0 h-full w-1/2 text-brand-700/10" viewBox="0 0 400 160" preserveAspectRatio="xMaxYMax meet" aria-hidden>
           <path fill="currentColor" d="M0 160V120h30V90h20v30h25V60h30v60h20V40h35v80h18V75h28v45h22V20h40v100h20V85h30v35h22V55h40v105z" />
         </svg>

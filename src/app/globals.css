@@ -2,14 +2,15 @@
 
 @theme inline {
   --font-sans: "Lato", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-brand-50: #e8f5f3;
-  --color-brand-100: #cdeae5;
-  --color-brand-500: #12a08f;
-  --color-brand-600: #00897b;
-  --color-brand-700: #00796b;
-  --color-brand-800: #00695c;
-  --color-navy-600: #1f5fbf;
-  --color-navy-700: #1a4fa0;
+  /* PT Remala Abadi Tbk brand blues (remala.id) */
+  --color-brand-50: #eaf3fb;
+  --color-brand-100: #d3e6f6;
+  --color-brand-500: #138cee;
+  --color-brand-600: #1b66a8;
+  --color-brand-700: #095591;
+  --color-brand-800: #073f6e;
+  --color-navy-600: #1b66a8;
+  --color-navy-700: #0a2a7c;
 }
 
 html { color-scheme: light; }

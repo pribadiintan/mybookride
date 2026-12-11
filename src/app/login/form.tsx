@@ -26,7 +26,7 @@ export function LoginForm({ demo }: { demo: string[][] }) {
           </button>
         </label>
         {state?.error && <p className="text-sm text-red-700">{state.error}</p>}
-        <button disabled={pending} className="w-full rounded-full bg-[#009688] py-3.5 text-[17px] font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60">
+        <button disabled={pending} className="w-full rounded-full bg-brand-700 py-3.5 text-[17px] font-bold text-white shadow-sm hover:bg-brand-800 disabled:opacity-60">
           {pending ? "Memproses…" : "Masuk"}
         </button>
       </form>

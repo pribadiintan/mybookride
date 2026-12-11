@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: { default: "MyBookRide", template: "%s · MyBookRide" },
   description: "Booking dan pengelolaan kendaraan operasional: siapa memakai apa, sampai kapan, dan berapa biayanya.",
 };
-export const viewport: Viewport = { themeColor: "#00796b" };
+export const viewport: Viewport = { themeColor: "#095591" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
